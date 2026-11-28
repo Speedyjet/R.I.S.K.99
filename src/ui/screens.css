@@ -1,0 +1,124 @@
+/* Гараж, диалог, оверлей заезда. Палитра своя: графит + оранжевый + стальной синий. */
+.garage-root, .dialog-root, .race-hud {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  color: #f4f1e8;
+}
+.garage-root button, .dialog-root button {
+  font: inherit;
+  color: inherit;
+  background: #d9541e;
+  border: none;
+  border-radius: 3px;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+.garage-root button:hover:not([disabled]) { filter: brightness(1.15); }
+.garage-root button[disabled] { opacity: 0.35; cursor: not-allowed; }
+.garage-root button.secondary { background: #3a4150; }
+.garage-root button.hot { background: #c4161c; font-weight: 700; letter-spacing: 0.04em; }
+
+/* ---------- гараж ---------- */
+.garage-root {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(180deg, rgba(10, 12, 16, 0.55), rgba(10, 12, 16, 0.85));
+  z-index: 10;
+}
+.g-panel {
+  width: min(1180px, 96vw);
+  max-height: 92vh;
+  overflow: auto;
+  background: rgba(16, 19, 25, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-top: 3px solid #d9541e;
+  padding: 16px 20px;
+  font-size: 13px;
+}
+.g-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+.g-logo { font-size: 26px; font-weight: 800; letter-spacing: 0.18em; }
+.g-money { font-size: 24px; color: #8fe08a; font-weight: 700; }
+.g-cols { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+.g-cols h3 { margin: 6px 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.12em; color: #9fb3c8; }
+.g-card {
+  background: rgba(255, 255, 255, 0.04);
+  border-left: 3px solid #3a4150;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+}
+.g-card.active { border-left-color: #d9541e; }
+.g-card.duel { border-left-color: #c4161c; }
+.g-title { font-weight: 700; font-size: 14px; }
+.g-sub { opacity: 0.75; margin-top: 3px; }
+.g-hp { height: 6px; background: rgba(255, 255, 255, 0.12); margin-top: 6px; }
+.g-hp > div { height: 100%; }
+.g-btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+.g-reason { color: #ff9a7a; font-size: 12px; }
+.g-empty { opacity: 0.6; padding: 8px 0; }
+.g-flash { padding: 6px 10px; margin-bottom: 10px; border-radius: 3px; }
+.g-flash.ok { background: rgba(57, 194, 107, 0.18); }
+.g-flash.err { background: rgba(224, 64, 48, 0.25); }
+.g-report {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  line-height: 1.6;
+}
+.g-report h2 { margin: 0 0 4px; letter-spacing: 0.1em; }
+.g-report .win { color: #8fe08a; }
+.g-report .lose { color: #ff6b5a; }
+.g-report button { margin-top: 8px; }
+.g-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; opacity: 0.85; }
+
+/* ---------- диалог ---------- */
+.dialog-root {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 6vh;
+  background: rgba(8, 10, 14, 0.45);
+  z-index: 20;
+}
+.dialog-box {
+  width: min(820px, 94vw);
+  background: rgba(16, 19, 25, 0.95);
+  border-left: 4px solid #c4161c;
+  padding: 16px 20px;
+  cursor: pointer;
+}
+.dialog-speaker { color: #ff8a3d; font-weight: 700; margin-bottom: 6px; min-height: 1em; }
+.dialog-text { font-size: 17px; line-height: 1.5; }
+.dialog-text.narration { font-style: italic; opacity: 0.75; }
+.dialog-choices { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.dialog-choice { text-align: left; background: #262c38 !important; }
+.dialog-choice:hover { background: #3a4150 !important; }
+.dialog-hint { margin-top: 10px; font-size: 11px; opacity: 0.5; }
+
+/* ---------- заезд ---------- */
+.race-hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.9); }
+.race-info {
+  position: absolute;
+  top: 56px;
+  right: 16px;
+  text-align: right;
+  font-size: 15px;
+  line-height: 1.5;
+  background: rgba(12, 14, 18, 0.55);
+  padding: 8px 12px;
+}
+.race-info .ahead { color: #8fe08a; font-weight: 700; }
+.race-info .behind { color: #ff6b5a; font-weight: 700; }
+.race-big {
+  position: absolute;
+  top: 34%;
+  width: 100%;
+  text-align: center;
+  font-size: 64px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}

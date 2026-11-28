@@ -124,6 +124,19 @@ export class AudioManager {
     return s;
   }
 
+  /** Остановить и удалить источник (когда машина покидает заезд). */
+  removeSource(src: EngineSource): void {
+    const i = this.sources.findIndex((s) => s.id === src.id);
+    if (i < 0) return;
+    const n = this.sources[i].nodes;
+    if (n) {
+      n.oscA.stop();
+      n.oscB.stop();
+      n.panner.disconnect();
+    }
+    this.sources.splice(i, 1);
+  }
+
   toggleMute(): void {
     this.muted = !this.muted;
     if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : 0.5, this.ctx.currentTime, 0.05);

@@ -111,6 +111,11 @@ export class CareerManager {
     return this._state.activeCarUid ? this.getOwnedCar(this._state.activeCarUid) : undefined;
   }
 
+  /** Каталог салона. */
+  get dealerCars(): readonly VehicleSpec[] {
+    return this.catalog;
+  }
+
   get cheapestPrice(): number {
     return Math.min(...this.catalog.map((v) => v.price));
   }
@@ -269,9 +274,9 @@ export class CareerManager {
   // ---------------------------------------------------------------- «Ключ на капот»
 
   /** Эталонное время соперника: злой соперник (respect < 0) едет быстрее, до −8%. */
-  duelTargetTime(rivalId: string, laps = DUEL_LAPS): number {
+  duelTargetTime(rivalId: string, laps = DUEL_LAPS, respectDelta = 0): number {
     const rival = this.getRival(rivalId);
-    const respect = this._state.rivals[rivalId]?.respect ?? 0;
+    const respect = clamp((this._state.rivals[rivalId]?.respect ?? 0) + respectDelta, -100, 100);
     const anger = clamp(-respect, 0, 100) / 100;
     return Math.round(rival.targetLapTime * laps * (1 - 0.08 * anger) * 10) / 10;
   }

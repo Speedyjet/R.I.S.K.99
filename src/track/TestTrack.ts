@@ -16,18 +16,27 @@ const RADIUS = 80;
 const ROAD_HALF_WIDTH = 9;
 const WALL_HEIGHT = 1.2;
 const WALL_THICK = 0.6;
+const START_LINE_X = -120;
 
 export class TestTrack {
   readonly group = new THREE.Group();
   readonly spawns: SpawnPoint[];
   private readonly centerline: THREE.Vector3[] = [];
+  /** Накопленная длина до каждой точки осевой линии. */
+  private readonly cumulative: number[] = [];
+  /** Длина круга по осевой (м). */
+  length = 0;
+  /** Дистанция от точки 0 осевой до стартовой линии. */
+  private startS = 0;
 
   constructor(world: RAPIER.World) {
     this.buildCenterline();
+    this.measureCenterline();
     this.buildGround(world);
     this.buildRoadAndWalls(world);
     this.buildRamp(world, -20);
-    this.buildStartLine(-120);
+    this.buildStartLine(START_LINE_X);
+    this.startS = START_LINE_X - (-STRAIGHT / 2); // стартовая линия — на нижней прямой, начинающейся в точке 0
 
     this.spawns = [
       { position: new THREE.Vector3(-140, 1.2, -RADIUS - 3.5), yaw: 0 },
@@ -54,6 +63,42 @@ export class TestTrack {
       const a = Math.PI / 2 + (Math.PI * i) / arcSeg;
       pts.push(new THREE.Vector3(-h + Math.cos(a) * RADIUS, 0, Math.sin(a) * RADIUS));
     }
+  }
+
+  private measureCenterline(): void {
+    const pts = this.centerline;
+    let s = 0;
+    for (let i = 0; i < pts.length; i++) {
+      this.cumulative.push(s);
+      s += pts[i].distanceTo(pts[(i + 1) % pts.length]);
+    }
+    this.length = s;
+  }
+
+  /**
+   * Прогресс по кругу 0..1 от стартовой линии (по проекции на ближайший сегмент осевой).
+   * 0.98 — чуть до линии, 0.02 — сразу после неё.
+   */
+  progressAt(pos: THREE.Vector3): number {
+    const pts = this.centerline;
+    const n = pts.length;
+    let bestD2 = Infinity;
+    let bestS = 0;
+    for (let i = 0; i < n; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % n];
+      const abx = b.x - a.x, abz = b.z - a.z;
+      const len2 = abx * abx + abz * abz;
+      const t = Math.max(0, Math.min(1, ((pos.x - a.x) * abx + (pos.z - a.z) * abz) / len2));
+      const px = a.x + abx * t - pos.x, pz = a.z + abz * t - pos.z;
+      const d2 = px * px + pz * pz;
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        bestS = this.cumulative[i] + Math.sqrt(len2) * t;
+      }
+    }
+    const rel = (bestS - this.startS) / this.length;
+    return rel - Math.floor(rel);
   }
 
   private buildGround(world: RAPIER.World): void {

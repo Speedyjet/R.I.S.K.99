@@ -306,6 +306,12 @@ export class Car {
     outRot.slerpQuaternions(this.prevRot, this.currRot, alpha);
   }
 
+  /** Удалить машину из мира (контроллер + тело вместе с коллайдером). */
+  dispose(world: RAPIER.World): void {
+    world.removeVehicleController(this.controller);
+    world.removeRigidBody(this.body);
+  }
+
   /** Поставить машину на колёса на текущем месте, сохранив направление. */
   resetUpright(): void {
     const t = this.body.translation();

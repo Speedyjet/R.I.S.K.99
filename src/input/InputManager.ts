@@ -7,7 +7,7 @@ import type { CarControls } from '../physics/Car';
  *   P1: WASD, Space — ручник, R — сброс на колёса. В режиме 1P стрелки тоже управляют P1.
  *   P2: стрелки, Right Ctrl / Numpad0 — ручник, Backspace — сброс.
  *   F2 или Tab — переключить 1P / 2P, F3 — ориентация сплита (горизонт./вертик.), M — звук,
- *   F5 — отладочный ремонт обеих машин.
+ *   F5 — отладочный ремонт (только в тест-драйве), Esc — выйти из тест-драйва в гараж.
  *
  * Геймпад (только mapping === "standard"):
  *   левый стик X — руль, RT — газ, LT — тормоз/задний ход, A или RB — ручник,
@@ -23,6 +23,8 @@ export interface InputActions {
   toggleOrientation: boolean;
   toggleMute: boolean;
   repair: boolean;
+  /** Esc — выйти из тест-драйва в гараж. */
+  back: boolean;
 }
 
 export interface PadStatus {
@@ -85,7 +87,7 @@ export class InputManager {
   }
 
   private emptyActions(): InputActions {
-    return { reset: [false, false], toggleSplit: false, toggleOrientation: false, toggleMute: false, repair: false };
+    return { reset: [false, false], toggleSplit: false, toggleOrientation: false, toggleMute: false, repair: false, back: false };
   }
 
   private onKeyDown = (e: KeyboardEvent): void => {
@@ -100,6 +102,7 @@ export class InputManager {
         case 'Tab': this.pending.toggleSplit = true; break;
         case 'F3': this.pending.toggleOrientation = true; break;
         case 'KeyM': this.pending.toggleMute = true; break;
+        case 'Escape': this.pending.back = true; break;
         case 'F5': this.pending.repair = true; break; // F5 перехвачен: страница не перезагружается
       }
     }
@@ -205,6 +208,7 @@ export class InputManager {
       toggleOrientation: this.pending.toggleOrientation,
       toggleMute: this.pending.toggleMute,
       repair: this.pending.repair,
+      back: this.pending.back,
     };
     Object.assign(this.pending, this.emptyActions());
     return out;

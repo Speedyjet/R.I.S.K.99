@@ -36,6 +36,13 @@ export class SplitScreen {
     return this.cameras.slice(0, this.activeCount);
   }
 
+  /** Принудительно один экран (заезд с одной машиной, меню). */
+  setSinglePlayer(): void {
+    if (this.mode === '1P') return;
+    this.mode = '1P';
+    this.resize();
+  }
+
   toggleTwoPlayer(): void {
     this.mode = this.mode === '1P' ? this.twoPlayerMode : '1P';
     this.resize();

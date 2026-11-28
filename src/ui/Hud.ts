@@ -29,7 +29,9 @@ export class Hud {
   private readonly panels: PanelEls[] = [];
   private lastText = new WeakMap<HTMLElement, string>();
 
-  constructor(parent: HTMLElement, cars: Car[], cb: HudCallbacks) {
+  private readonly helpEl: HTMLSpanElement;
+
+  constructor(parent: HTMLElement, cb: HudCallbacks) {
     this.root = document.createElement('div');
     this.root.className = 'hud-root';
     parent.appendChild(this.root);
@@ -49,6 +51,7 @@ export class Hud {
     this.modeBtn = bar.querySelector('[data-a="split"]')!;
     this.fpsEl = bar.querySelector('[data-f="fps"]')!;
     this.audioEl = bar.querySelector('[data-f="audio"]')!;
+    this.helpEl = bar.querySelector('.hud-help')!;
     this.modeBtn.addEventListener('click', (e) => {
       cb.onToggleSplit();
       (e.currentTarget as HTMLButtonElement).blur(); // чтобы Space не «нажимал» кнопку
@@ -57,7 +60,22 @@ export class Hud {
       cb.onToggleOrientation();
       (e.currentTarget as HTMLButtonElement).blur();
     });
+    this.setVisible(false);
+  }
 
+  /** Показать/скрыть HUD (в меню гаража скрыт). */
+  setVisible(v: boolean): void {
+    this.root.style.display = v ? 'block' : 'none';
+  }
+
+  setHelp(text: string): void {
+    this.setText(this.helpEl, text);
+  }
+
+  /** Пересоздать панели игроков под машины нового заезда. */
+  setCars(cars: Car[]): void {
+    for (const p of this.panels) p.root.remove();
+    this.panels.length = 0;
     cars.forEach((car, i) => {
       const root = document.createElement('div');
       root.className = `hud-panel p${i + 1}`;
@@ -104,6 +122,7 @@ export class Hud {
     const H = window.innerHeight;
     cars.forEach((car, i) => {
       const panel = this.panels[i];
+      if (!panel) return;
       const visible = i < split.activeCount;
       panel.root.style.display = visible ? 'block' : 'none';
       if (!visible) return;

@@ -69,6 +69,12 @@ export class DamageModel {
     return (1 - this.h) * 0.14 * this.steerBiasSign;
   }
 
+  /** Прочность, перенесённая из гаража: у битой машины руль уводит сразу. */
+  setInitialHealth(health: number): void {
+    this.health = Math.max(0, Math.min(100, health));
+    this.steerBiasSign = this.health < 100 ? (Math.random() < 0.5 ? -1 : 1) : 0;
+  }
+
   repair(): void {
     this.health = 100;
     this.steerBiasSign = 0;

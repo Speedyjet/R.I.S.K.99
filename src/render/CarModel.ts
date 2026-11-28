@@ -89,6 +89,18 @@ export class CarModel {
     }
   }
 
+  /** Убрать модель со сцены и освободить GPU-ресурсы. */
+  dispose(): void {
+    this.root.removeFromParent();
+    this.root.traverse((o) => {
+      if (o instanceof THREE.Mesh) {
+        o.geometry.dispose();
+        const m = o.material as THREE.Material | THREE.Material[];
+        (Array.isArray(m) ? m : [m]).forEach((x) => x.dispose());
+      }
+    });
+  }
+
   /** Синхронизация с физикой: кузов — интерполированно, колёса — по данным подвески Rapier. */
   sync(alpha: number): void {
     this.car.getInterpolated(alpha, this.tmpPos, this.tmpRot);

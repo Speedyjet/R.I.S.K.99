@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GameLoop } from './GameLoop';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
-import { Car } from '../physics/Car';
+import { Car, type CarControls } from '../physics/Car';
 import { TestTrack } from '../track/TestTrack';
 import { InputManager, type PlayerIndex } from '../input/InputManager';
 import { SceneRenderer } from '../render/SceneRenderer';
@@ -10,9 +10,54 @@ import { ChaseCamera } from '../render/ChaseCamera';
 import { CarModel } from '../render/CarModel';
 import { AudioManager, type EngineSource } from '../audio/AudioManager';
 import { Hud } from '../ui/Hud';
-import { VEHICLES } from '../data/vehicles';
+import { RaceHud } from '../ui/RaceHud';
+import { RaceSession } from '../race/RaceSession';
+import type { VehicleSpec } from '../data/VehicleSpec';
 
-/** Связывает все подсистемы вертикального среза. */
+export interface SessionCar {
+  spec: VehicleSpec;
+  /** Прочность на старте (из гаража карьеры или 100 для тест-драйва). */
+  health: number;
+}
+
+export interface SessionConfig {
+  /** free — тест-драйв (выход по Esc, F5-ремонт); duel — заезд на время, F5 отключён. */
+  kind: 'free' | 'duel';
+  cars: SessionCar[];
+  laps?: number;
+  /** Эталонное время соперника на всю дистанцию (для HUD и итога). */
+  targetTime?: number;
+  rivalLabel?: string;
+  /** Сразу включить сплит-скрин (нужно ≥ 2 машин). */
+  twoPlayers?: boolean;
+}
+
+export interface SessionResult {
+  /** true — дистанция пройдена (для free — всегда false). */
+  completed: boolean;
+  time: number | null;
+  lapTimes: number[];
+  /** Прочность каждой машины на финише. */
+  healths: number[];
+}
+
+interface ActiveSession {
+  cfg: SessionConfig;
+  cars: Car[];
+  models: CarModel[];
+  engines: EngineSource[];
+  race: RaceSession | null;
+  resolve: (r: SessionResult) => void;
+  /** Обратный отсчёт до закрытия после финиша/поломки (с). */
+  endTimer: number | null;
+  result: SessionResult | null;
+}
+
+const IDLE_CONTROLS: CarControls = { throttle: 0, brake: 0, steer: 0, handbrake: true };
+const HELP_FREE = 'R/Y — на колёса · Space — ручник · M — звук · F5 — ремонт · Esc — в гараж';
+const HELP_DUEL = 'R/Y — на колёса · Space — ручник · M — звук';
+
+/** Связывает все подсистемы. Машины создаются на время заезда (startSession). */
 export class Game {
   private readonly loop: GameLoop;
   private readonly physics: PhysicsWorld;
@@ -20,12 +65,12 @@ export class Game {
   private readonly split: SplitScreen;
   private readonly input = new InputManager();
   private readonly audio = new AudioManager();
-  private readonly cars: Car[] = [];
-  private readonly models: CarModel[] = [];
-  private readonly chaseCams: ChaseCamera[] = [];
-  private readonly engines: EngineSource[] = [];
+  private readonly chaseCams: [ChaseCamera, ChaseCamera] = [new ChaseCamera(), new ChaseCamera()];
   private readonly hud: Hud;
+  private readonly raceHud: RaceHud;
   private readonly track: TestTrack;
+  private session: ActiveSession | null = null;
+  private idleAngle = 0;
   private readonly tmpPos = new THREE.Vector3();
   private readonly tmpRot = new THREE.Quaternion();
 
@@ -41,77 +86,178 @@ export class Game {
     this.track = new TestTrack(this.physics.world);
     this.sceneRenderer.scene.add(this.track.group);
 
-    for (let i = 0; i < 2; i++) {
-      const spawn = this.track.spawns[i];
-      const car = new Car(this.physics.world, VEHICLES[i], spawn.position, spawn.yaw);
-      const model = new CarModel(car);
-      this.sceneRenderer.scene.add(model.root);
-      this.cars.push(car);
-      this.models.push(model);
-      this.chaseCams.push(new ChaseCamera());
-      this.engines.push(this.audio.createEngineSource());
-    }
-
     this.split = new SplitScreen(this.sceneRenderer.renderer, [this.chaseCams[0].camera, this.chaseCams[1].camera]);
-    this.hud = new Hud(container, this.cars, {
-      onToggleSplit: () => this.split.toggleTwoPlayer(),
+    this.hud = new Hud(container, {
+      onToggleSplit: () => this.toggleSplit(),
       onToggleOrientation: () => this.split.toggleOrientation(),
     });
+    this.raceHud = new RaceHud(container);
 
-    // Для отладки из консоли: window.__game.cars[0].damage.health = 20
+    // Для отладки из консоли: __game.cars[0].damage.health = 20
     (window as unknown as { __game: Game }).__game = this;
-    console.info('[Game] готово. P1: WASD + Space, P2: стрелки + Right Ctrl, F2 — сплит-скрин');
   }
 
   start(): void {
     this.loop.start();
   }
 
+  get inSession(): boolean {
+    return this.session !== null;
+  }
+
+  /** Машины текущего заезда (для отладки из консоли). */
+  get cars(): Car[] {
+    return this.session?.cars ?? [];
+  }
+
+  /** Начать заезд. Promise завершается по финишу/поломке (duel) или по Esc (free). */
+  startSession(cfg: SessionConfig): Promise<SessionResult> {
+    if (this.session) this.endSession();
+    return new Promise((resolve) => {
+      const cars: Car[] = [];
+      const models: CarModel[] = [];
+      const engines: EngineSource[] = [];
+      cfg.cars.forEach((sc, i) => {
+        const spawn = this.track.spawns[i];
+        const car = new Car(this.physics.world, sc.spec, spawn.position, spawn.yaw);
+        car.damage.setInitialHealth(sc.health);
+        const model = new CarModel(car);
+        this.sceneRenderer.scene.add(model.root);
+        cars.push(car);
+        models.push(model);
+        engines.push(this.audio.createEngineSource());
+        this.chaseCams[i].snap();
+      });
+      const race = cfg.kind === 'duel' ? new RaceSession(this.track, cars.length, cfg.laps ?? 2) : null;
+      this.session = { cfg, cars, models, engines, race, resolve, endTimer: null, result: null };
+      this.split.setSinglePlayer();
+      if (cfg.twoPlayers && cars.length >= 2) this.split.toggleTwoPlayer();
+      this.hud.setCars(cars);
+      this.hud.setHelp(cfg.kind === 'free' ? HELP_FREE : HELP_DUEL);
+      this.hud.setVisible(true);
+      this.raceHud.hide();
+      console.info(`[Game] заезд «${cfg.kind}»: ${cfg.cars.map((c) => `${c.spec.brand} ${c.spec.model} (${c.health}%)`).join(', ')}`);
+    });
+  }
+
+  private endSession(): void {
+    const s = this.session;
+    if (!s) return;
+    const result: SessionResult = s.result ?? {
+      completed: false,
+      time: null,
+      lapTimes: s.race?.racers[0].lapTimes ?? [],
+      healths: s.cars.map((c) => c.damage.health),
+    };
+    s.cars.forEach((c) => c.dispose(this.physics.world));
+    s.models.forEach((m) => m.dispose());
+    s.engines.forEach((e) => this.audio.removeSource(e));
+    this.session = null;
+    this.split.setSinglePlayer();
+    this.hud.setVisible(false);
+    this.raceHud.hide();
+    s.resolve(result);
+  }
+
+  private toggleSplit(): void {
+    if (!this.session || this.session.cars.length < 2) return; // второму игроку нужна машина
+    this.split.toggleTwoPlayer();
+  }
+
   private fixedUpdate(dt: number): void {
+    const s = this.session;
+    if (!s) {
+      this.physics.step();
+      return;
+    }
     const splitActive = this.split.activeCount === 2;
-    for (let i = 0; i < this.cars.length; i++) {
-      const controlled = i === 0 || splitActive; // в 1P вторая машина стоит
-      const c = controlled
-        ? this.input.getControls(i as PlayerIndex, splitActive)
-        : { throttle: 0, brake: 0, steer: 0, handbrake: true };
-      this.cars[i].preStep(c, dt);
+    const frozen = s.race !== null && s.race.phase === 'countdown';
+    const finished = s.endTimer !== null;
+    for (let i = 0; i < s.cars.length; i++) {
+      const controlled = (i === 0 || splitActive) && !frozen && !finished;
+      const c = controlled ? this.input.getControls(i as PlayerIndex, splitActive) : IDLE_CONTROLS;
+      s.cars[i].preStep(c, dt);
     }
     this.physics.step();
-    for (let i = 0; i < this.cars.length; i++) {
-      const car = this.cars[i];
+    for (let i = 0; i < s.cars.length; i++) {
+      const car = s.cars[i];
       car.postStep(dt);
       if (car.damage.lastImpactStrength > 0) this.input.rumble(i as PlayerIndex, car.damage.lastImpactStrength, 180);
+    }
+
+    if (s.race && s.endTimer === null) {
+      s.race.update(dt, s.cars.map((c) => c.currPos));
+      const r = s.race.racers[0];
+      if (r.finished) {
+        s.result = { completed: true, time: r.finishTime, lapTimes: [...r.lapTimes], healths: s.cars.map((c) => c.damage.health) };
+        s.endTimer = 3;
+        const target = s.cfg.targetTime;
+        const verdict = target === undefined ? '' : r.finishTime! < target ? ' — ты быстрее!' : ' — медленнее эталона';
+        this.raceHud.message(`ФИНИШ ${r.finishTime!.toFixed(2)} с${verdict}`);
+      } else if (s.cars[0].damage.wrecked) {
+        s.result = { completed: false, time: null, lapTimes: [...r.lapTimes], healths: s.cars.map((c) => c.damage.health) };
+        s.endTimer = 3;
+        this.raceHud.message('МАШИНА РАЗБИТА — заезд проигран');
+      }
+    }
+    if (s.endTimer !== null) {
+      s.endTimer -= dt;
+      if (s.endTimer <= 0) this.endSession();
     }
   }
 
   private render(dt: number, alpha: number): void {
     this.input.pollGamepads();
     const actions = this.input.consumeActions();
-    if (actions.toggleSplit) this.split.toggleTwoPlayer();
-    if (actions.toggleOrientation) this.split.toggleOrientation();
     if (actions.toggleMute) this.audio.toggleMute();
-    if (actions.repair) {
-      for (const car of this.cars) car.damage.repair();
-      console.info('[Game] отладочный ремонт: обе машины 100%');
+    const s = this.session;
+
+    if (!s) {
+      this.renderIdle(dt);
+      return;
+    }
+
+    if (actions.toggleSplit) this.toggleSplit();
+    if (actions.toggleOrientation) this.split.toggleOrientation();
+    if (s.cfg.kind === 'free') {
+      if (actions.repair) {
+        for (const car of s.cars) car.damage.repair();
+        console.info('[Game] отладочный ремонт');
+      }
+      if (actions.back) {
+        this.endSession();
+        return;
+      }
     }
     actions.reset.forEach((r, i) => {
-      if (r) {
-        this.cars[i].resetUpright();
+      if (r && s.cars[i] && s.endTimer === null) {
+        s.cars[i].resetUpright();
         console.info(`[Game] P${i + 1}: машина поставлена на колёса`);
       }
     });
 
-    for (let i = 0; i < this.cars.length; i++) {
-      const car = this.cars[i];
-      this.models[i].sync(alpha);
+    for (let i = 0; i < s.cars.length; i++) {
+      const car = s.cars[i];
+      s.models[i].sync(alpha);
       car.getInterpolated(alpha, this.tmpPos, this.tmpRot);
       this.chaseCams[i].update(this.tmpPos, this.tmpRot, car.speedMs, dt);
-      this.engines[i].position.copy(this.tmpPos);
-      this.engines[i].setRpm(car.rpm, car.throttleOut, car.engineRunning);
+      s.engines[i].position.copy(this.tmpPos);
+      s.engines[i].setRpm(car.rpm, car.throttleOut, car.engineRunning);
     }
 
     this.audio.update(this.split.activeCameras);
     this.split.render(this.sceneRenderer.scene);
-    this.hud.update(this.cars, this.split, this.input.padStatus, this.loop.fps, this.audio.state);
+    this.hud.update(s.cars, this.split, this.input.padStatus, this.loop.fps, this.audio.state);
+    if (s.race && s.endTimer === null) this.raceHud.update(s.race, s.cfg.targetTime ?? null, s.cfg.rivalLabel ?? null);
+  }
+
+  /** Фон меню: медленный облёт полигона. */
+  private renderIdle(dt: number): void {
+    this.idleAngle += dt * 0.08;
+    const cam = this.chaseCams[0].camera;
+    cam.position.set(Math.cos(this.idleAngle) * 260, 90, Math.sin(this.idleAngle) * 200);
+    cam.lookAt(0, 0, 0);
+    this.audio.update([]);
+    this.split.render(this.sceneRenderer.scene);
   }
 }
