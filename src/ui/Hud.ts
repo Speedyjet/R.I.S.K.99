@@ -145,7 +145,8 @@ export class Hud {
         : hp < 100
           ? `мощность ${Math.round(d.engineFactor * 100)}% · Vmax ${Math.round(car.spec.topSpeedKmh * d.topSpeedFactor)} км/ч`
           : '';
-      this.setText(panel.effects, effects);
+      const draftText = car.draft > 0.15 ? `◂◂ слипстрим ${Math.round(car.draft * 100)}%` : '';
+      this.setText(panel.effects, [draftText, effects].filter(Boolean).join(' · '));
       panel.effects.classList.toggle('wrecked', d.wrecked);
     });
   }

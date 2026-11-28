@@ -52,12 +52,12 @@ export const VEHICLES: VehicleSpec[] = [
 
     maxSteerAngle: 0.5,
     highSpeedSteerFactor: 0.32,
-    maxBrakeForce: 40,
+    maxBrakeForce: 31, // «ракета»: тормоза слабее — 100–0 ≈ 29.5 м
     handbrakeForce: 60,
 
     topSpeedKmh: 270,
     aiMaxLateral: 30, // выше — заднеприводную Vigil разворачивает
-    measured: { accel0to100: 3.71, brake100to0: 23.2 },
+    measured: { accel0to100: 3.71, brake100to0: 29.8 },
     downforceCoefficient: 1.2,
 
     bodyColor: 0xc8341e,
@@ -109,12 +109,12 @@ export const VEHICLES: VehicleSpec[] = [
 
     maxSteerAngle: 0.54,
     highSpeedSteerFactor: 0.42,
-    maxBrakeForce: 42,
+    maxBrakeForce: 46, // «цепкая»: тормоза сильнее — 100–0 ≈ 21 м
     handbrakeForce: 55,
 
     topSpeedKmh: 240,
     aiMaxLateral: 36,
-    measured: { accel0to100: 4.47, brake100to0: 23.3 },
+    measured: { accel0to100: 4.47, brake100to0: 21.4 },
     downforceCoefficient: 1.7,
 
     bodyColor: 0x2a6fd6,

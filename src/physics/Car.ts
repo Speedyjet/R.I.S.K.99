@@ -24,6 +24,8 @@ const STEER_SIGN = -1;
 
 /** Ограничитель угла руля по сцеплению (см. preStep): запас на угол увода шин, рад. */
 const STEER_SLIP_MARGIN = 0.05;
+/** Максимальное снижение сопротивления воздуха в слипстриме (вплотную за машиной). */
+const DRAFT_MAX = 0.4;
 /** Скорость нарастания / возврата руля (долей полного угла в секунду). */
 const STEER_RAMP_IN = 4;
 const STEER_RAMP_OUT = 7;
@@ -54,6 +56,11 @@ export class Car {
   /** Для визуала: стоп-сигналы (рабочий тормоз или ручник) и фонари заднего хода. */
   brakeLightsOn = false;
   reverseLightsOn = false;
+  /**
+   * Слипстрим 0..1: насколько машина «сидит» в разрежённом воздухе за машиной впереди.
+   * Выставляет Game перед каждым шагом; сопротивление воздуха снижается до −DRAFT_MAX.
+   */
+  draft = 0;
   /** Угол прокрутки колёс для визуала (рад), считается из продольной скорости. */
   wheelSpin = 0;
 
@@ -288,7 +295,7 @@ export class Car {
     // --- Аэродинамика: сопротивление ~v² и прижим (только на земле) ---
     const speed = vel.length();
     if (speed > 0.1) {
-      const dragImpulse = vel.clone().multiplyScalar(-this.dragCoefficient * speed * dt);
+      const dragImpulse = vel.clone().multiplyScalar(-this.dragCoefficient * (1 - DRAFT_MAX * this.draft) * speed * dt);
       this.body.applyImpulse({ x: dragImpulse.x, y: dragImpulse.y, z: dragImpulse.z }, true);
     }
     const up = this.tmpV2.copy(WORLD_UP).applyQuaternion(this.tmpQ);

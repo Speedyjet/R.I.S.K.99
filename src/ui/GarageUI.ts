@@ -26,10 +26,10 @@ function showcase(spec: import('../data/VehicleSpec').VehicleSpec): string {
   const lerp10 = (v: number, worst: number, best: number): number => Math.max(1, Math.min(10, Math.round(1 + (9 * (v - worst)) / (best - worst))));
   const m = spec.measured;
   const rows: [string, number, string][] = [
-    ['Разгон', m ? lerp10(m.accel0to100, 7, 3) : 0, m ? `0–100 за ${m.accel0to100.toFixed(1)} с` : '—'],
+    ['Разгон', m ? lerp10(m.accel0to100, 6, 3) : 0, m ? `0–100 за ${m.accel0to100.toFixed(1)} с` : '—'],
     ['Скорость', lerp10(spec.topSpeedKmh, 200, 300), `${spec.topSpeedKmh} км/ч`],
     ['Поворот', lerp10(spec.aiMaxLateral, 20, 36), `до ${(spec.aiMaxLateral / 9.81).toFixed(1)} g`],
-    ['Тормоза', m ? lerp10(m.brake100to0, 30, 20) : 0, m ? `100–0 за ${m.brake100to0.toFixed(1)} м` : '—'],
+    ['Тормоза', m ? lerp10(m.brake100to0, 32, 18) : 0, m ? `100–0 за ${m.brake100to0.toFixed(1)} м` : '—'],
   ];
   return `<div class="g-stats">${rows.map(([label, v, hint]) => `
     <div class="g-stat" title="${hint}"><span>${label}</span><div class="g-statbar"><div style="width:${v * 10}%"></div></div><em>${hint}</em></div>`).join('')}</div>`;

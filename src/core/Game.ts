@@ -19,6 +19,7 @@ import type { VehicleSpec } from '../data/VehicleSpec';
 import { AIDriver } from '../ai/AIDriver';
 import { TRAFFIC_VEHICLES } from '../data/traffic';
 import { logger } from '../debug/Logger';
+import { updateSlipstream } from '../physics/Slipstream';
 
 export interface SessionCar {
   spec: VehicleSpec;
@@ -325,6 +326,7 @@ export class Game {
     }
     const splitActive = this.split.activeCount === 2;
     const frozen = s.race !== null && s.race.phase === 'countdown';
+    updateSlipstream([...s.cars, ...s.ai.map((a) => a.car)]);
     const finished = s.endTimer !== null;
     for (let i = 0; i < s.cars.length; i++) {
       const controlled = (i === 0 || splitActive) && !frozen && !finished;
@@ -366,6 +368,7 @@ export class Game {
           player: i, v: Math.round(car.speedMs * 3.6), rpm: Math.round(car.rpm), gear: car.gear, hp: Math.round(car.damage.health),
           thr: round2(s.lastControls[i]?.throttle ?? 0), brk: round2(s.lastControls[i]?.brake ?? 0),
           st: round2(s.lastControls[i]?.steer ?? 0), hb: s.lastControls[i]?.handbrake ? 1 : 0, fps: this.loop.fps,
+          draft: round2(car.draft),
           x: round1(car.currPos.x), y: round1(car.currPos.y), z: round1(car.currPos.z),
           progress: round3(this.track.progressAt(car.currPos)), lap: r?.lap ?? null, wheels: car.wheelsInContact,
         });
