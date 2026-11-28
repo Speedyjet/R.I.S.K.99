@@ -21,8 +21,8 @@ export interface SessionCar {
 }
 
 export interface SessionConfig {
-  /** free — тест-драйв (выход по Esc, F5-ремонт); duel — заезд на время, F5 отключён. */
-  kind: 'free' | 'duel';
+  /** free — тест-драйв (выход по Esc, F5-ремонт); race — заезд на время (дуэль, этап турнира), F5 отключён. */
+  kind: 'free' | 'race';
   cars: SessionCar[];
   laps?: number;
   /** Эталонное время соперника на всю дистанцию (для HUD и итога). */
@@ -128,7 +128,7 @@ export class Game {
         engines.push(this.audio.createEngineSource());
         this.chaseCams[i].snap();
       });
-      const race = cfg.kind === 'duel' ? new RaceSession(this.track, cars.length, cfg.laps ?? 2) : null;
+      const race = cfg.kind === 'race' ? new RaceSession(this.track, cars.length, cfg.laps ?? 2) : null;
       this.session = { cfg, cars, models, engines, race, resolve, endTimer: null, result: null };
       this.split.setSinglePlayer();
       if (cfg.twoPlayers && cars.length >= 2) this.split.toggleTwoPlayer();

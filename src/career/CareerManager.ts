@@ -1,11 +1,13 @@
 import { VEHICLES } from '../data/vehicles';
 import type { VehicleSpec } from '../data/VehicleSpec';
 import { RIVALS, type RivalSpec } from '../data/rivals';
+import { TOURNAMENTS, POINTS_BY_PLACE, type TournamentSpec } from '../data/tournaments';
 import {
   CAREER_SAVE_VERSION,
   type CareerState,
   type OwnedCar,
   type RivalState,
+  type StageEntry,
 } from './CareerState';
 
 /** Минимальный интерфейс хранилища — localStorage в браузере, заглушка в тестах. */
@@ -45,6 +47,17 @@ export interface DuelOutcome {
   bankrupt: boolean;
 }
 
+/** Итог этапа турнира — для экрана результатов. */
+export interface StageReport {
+  tournament: TournamentSpec;
+  stageIndex: number;
+  entries: StageEntry[];
+  playerPlace: number;
+  prize: number;
+  /** Заполнено после последнего этапа. */
+  final: { standings: { driver: string; points: number }[]; place: number; prize: number } | null;
+}
+
 export const SAVE_KEY = 'risk99.career.v1';
 /** Временно $70k: в каталоге 2 машины по ~$60k. Пересчитать при появлении полного каталога. */
 export const STARTING_MONEY = 70_000;
@@ -76,6 +89,7 @@ export class CareerManager {
     private readonly storage: StorageLike | null = typeof localStorage !== 'undefined' ? localStorage : null,
     private readonly catalog: readonly VehicleSpec[] = VEHICLES,
     private readonly rivals: readonly RivalSpec[] = RIVALS,
+    private readonly tournaments: readonly TournamentSpec[] = TOURNAMENTS,
   ) {
     this._state = this.load() ?? this.createNew();
   }
@@ -141,7 +155,11 @@ export class CareerManager {
       garage: [],
       activeCarUid: null,
       rivals,
-      stats: { racesStarted: 0, duelsWon: 0, duelsLost: 0, carsWon: 0, carsLost: 0, moneySpentOnRepairs: 0 },
+      stats: {
+        racesStarted: 0, duelsWon: 0, duelsLost: 0, carsWon: 0, carsLost: 0, moneySpentOnRepairs: 0,
+        tournamentsEntered: 0, tournamentsWon: 0, prizeMoneyTotal: 0,
+      },
+      tournament: null,
       bankrupt: false,
     };
   }
@@ -165,6 +183,8 @@ export class CareerManager {
           rs.carHealth = 100;
         }
       }
+      parsed.tournament ??= null;
+      if (parsed.tournament && !this.tournaments.some((t) => t.id === parsed.tournament!.id)) parsed.tournament = null;
       // Машины, которых больше нет в каталоге, убираем, чтобы не падать при загрузке.
       parsed.garage = parsed.garage.filter((c) => this.catalog.some((v) => v.id === c.specId));
       if (parsed.activeCarUid && !parsed.garage.some((c) => c.uid === parsed.activeCarUid)) {
@@ -229,6 +249,7 @@ export class CareerManager {
   sellCar(uid: string): Result {
     const car = this.getOwnedCar(uid);
     if (!car) return { ok: false, reason: 'Машины нет в гараже' };
+    if (this._state.tournament?.carUid === uid) return { ok: false, reason: 'Машина заявлена на турнир' };
     const value = this.sellValue(uid);
     this._state.money += value;
     this.removeFromGarage(uid);
@@ -305,6 +326,7 @@ export class CareerManager {
     if (!rs || !rs.carSpecId) return { ok: false, reason: 'Сопернику нечего поставить' };
     const car = this.getOwnedCar(stakeUid);
     if (!car) return { ok: false, reason: 'Выбери машину для ставки' };
+    if (this._state.tournament?.carUid === stakeUid) return { ok: false, reason: 'Машина заявлена на турнир' };
     if (car.health <= 0) return { ok: false, reason: 'Машина разбита — сначала ремонт' };
     return { ok: true };
   }
@@ -398,6 +420,141 @@ export class CareerManager {
       `деньги ${moneyDelta >= 0 ? '+' : ''}${moneyDelta}, банкрот: ${st.bankrupt}`,
     );
     return { won, moneyDelta, carGained, carLostSpecId, prizeSoldFor, bankrupt: st.bankrupt };
+  }
+
+  // ---------------------------------------------------------------- турниры
+
+  get tournamentList(): readonly TournamentSpec[] {
+    return this.tournaments;
+  }
+
+  getTournament(id: string): TournamentSpec {
+    const t = this.tournaments.find((v) => v.id === id);
+    if (!t) throw new Error(`[Career] неизвестный турнир: ${id}`);
+    return t;
+  }
+
+  canEnterTournament(id: string, carUid: string | undefined): Result {
+    const t = this.getTournament(id);
+    if (this._state.bankrupt) return { ok: false, reason: 'Карьера окончена — банкротство' };
+    if (this._state.tournament) return { ok: false, reason: 'Уже идёт другой турнир' };
+    const car = carUid ? this.getOwnedCar(carUid) : undefined;
+    if (!car) return { ok: false, reason: 'Нужна машина' };
+    const spec = this.getSpec(car.specId);
+    if (spec.class !== t.carClass) return { ok: false, reason: `Только класс ${t.carClass}` };
+    if (car.health <= 0) return { ok: false, reason: 'Машина разбита — сначала ремонт' };
+    if (this._state.money < t.entryFee) return { ok: false, reason: `Взнос $${t.entryFee}` };
+    return { ok: true };
+  }
+
+  enterTournament(id: string, carUid: string): Result {
+    const check = this.canEnterTournament(id, carUid);
+    if (!check.ok) return check;
+    const t = this.getTournament(id);
+    this._state.money -= t.entryFee;
+    this._state.tournament = { id, carUid, stage: 0, results: [], prizeMoney: 0 };
+    this._state.stats.tournamentsEntered = (this._state.stats.tournamentsEntered ?? 0) + 1;
+    this.commit();
+    console.info(`[Career] заявка на «${t.name}», взнос $${t.entryFee}`);
+    return { ok: true };
+  }
+
+  /** Время соперника-эталона на этапе: круг × круги × детерминированный разброс ±1.2%. */
+  ghostStageTime(t: TournamentSpec, driverIndex: number, stage: number): number {
+    const spread = (((driverIndex * 7 + stage * 3) % 5) - 2) * 0.006;
+    return Math.round(t.field[driverIndex].lapTime * t.stages[stage] * (1 + spread) * 100) / 100;
+  }
+
+  /** Лучшее время соперников на текущем этапе (для HUD). */
+  currentStageLeader(): { name: string; time: number } | null {
+    const tp = this._state.tournament;
+    if (!tp) return null;
+    const t = this.getTournament(tp.id);
+    let best: { name: string; time: number } | null = null;
+    t.field.forEach((g, i) => {
+      const time = this.ghostStageTime(t, i, tp.stage);
+      if (!best || time < best.time) best = { name: g.name, time };
+    });
+    return best;
+  }
+
+  canRunTournamentStage(): Result {
+    const tp = this._state.tournament;
+    if (!tp) return { ok: false, reason: 'Нет активного турнира' };
+    const car = this.getOwnedCar(tp.carUid);
+    if (!car) return { ok: false, reason: 'Машины турнира нет в гараже' };
+    if (car.health <= 0) return { ok: false, reason: 'Машина разбита — отремонтируй или снимись' };
+    return { ok: true };
+  }
+
+  /** Очки по всем прошедшим этапам, по убыванию. */
+  tournamentStandings(): { driver: string; points: number }[] {
+    const tp = this._state.tournament;
+    if (!tp) return [];
+    const t = this.getTournament(tp.id);
+    const sum = new Map<string, number>([['player', 0], ...t.field.map((g) => [g.name, 0] as [string, number])]);
+    for (const stage of tp.results) for (const e of stage) sum.set(e.driver, (sum.get(e.driver) ?? 0) + e.points);
+    return [...sum.entries()]
+      .map(([driver, points]) => ({ driver, points }))
+      .sort((a, b) => b.points - a.points || Number(b.driver === 'player') - Number(a.driver === 'player'));
+  }
+
+  /**
+   * Записать этап: место по времени (не финишировал — последний), приз за 1–3 место,
+   * урон машины. После последнего этапа — приз по очкам и закрытие турнира.
+   */
+  recordTournamentStage(time: number | null, healthAfter: number): StageReport {
+    const tp = this._state.tournament;
+    if (!tp) throw new Error('[Career] нет активного турнира');
+    const t = this.getTournament(tp.id);
+    const stageIndex = tp.stage;
+
+    const raw: { driver: string; time: number | null }[] = [
+      { driver: 'player', time },
+      ...t.field.map((g, i) => ({ driver: g.name, time: this.ghostStageTime(t, i, stageIndex) })),
+    ];
+    raw.sort((a, b) => (a.time ?? Infinity) - (b.time ?? Infinity));
+    const entries: StageEntry[] = raw.map((r, i) => ({
+      driver: r.driver,
+      time: r.time,
+      place: i + 1,
+      points: r.time === null ? 0 : POINTS_BY_PLACE[i] ?? 0,
+    }));
+    const playerPlace = entries.find((e) => e.driver === 'player')!.place;
+    const prize = time !== null && playerPlace <= 3 ? t.stagePrizes[playerPlace - 1] : 0;
+
+    tp.results.push(entries);
+    tp.stage++;
+    tp.prizeMoney += prize;
+    this._state.money += prize;
+    this._state.stats.racesStarted++;
+    this._state.stats.prizeMoneyTotal = (this._state.stats.prizeMoneyTotal ?? 0) + prize;
+    const car = this.getOwnedCar(tp.carUid);
+    if (car) car.health = clamp(Math.round(healthAfter), 0, 100);
+
+    let final: StageReport['final'] = null;
+    if (tp.stage >= t.stages.length) {
+      const standings = this.tournamentStandings();
+      const place = standings.findIndex((s) => s.driver === 'player') + 1;
+      const finalPrize = place <= 3 ? t.overallPrizes[place - 1] : 0;
+      this._state.money += finalPrize;
+      this._state.stats.prizeMoneyTotal = (this._state.stats.prizeMoneyTotal ?? 0) + finalPrize;
+      if (place === 1) this._state.stats.tournamentsWon = (this._state.stats.tournamentsWon ?? 0) + 1;
+      final = { standings, place, prize: finalPrize };
+      this._state.tournament = null;
+      console.info(`[Career] «${t.name}» завершён: ${place}-е место, приз $${finalPrize}`);
+    }
+    this.commit();
+    console.info(`[Career] этап ${stageIndex + 1}: ${playerPlace}-е место, приз $${prize}`);
+    return { tournament: t, stageIndex, entries, playerPlace, prize, final };
+  }
+
+  /** Сняться с турнира: взнос не возвращается, полученные призы остаются. */
+  withdrawTournament(): void {
+    if (!this._state.tournament) return;
+    this._state.tournament = null;
+    this.commit();
+    console.info('[Career] снялся с турнира');
   }
 
   // ---------------------------------------------------------------- служебное

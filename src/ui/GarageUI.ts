@@ -1,5 +1,5 @@
 import './screens.css';
-import type { CareerManager } from '../career/CareerManager';
+import type { CareerManager, StageReport } from '../career/CareerManager';
 import type { DuelReport } from '../career/DuelFlow';
 
 const money = (v: number): string => '$' + Math.round(v).toLocaleString('ru-RU');
@@ -8,9 +8,13 @@ const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', 
 export interface GarageActions {
   /** Дуэль «Ключ на капот» с выбранным соперником, ставка — активная машина. */
   duel(rivalId: string, stakeUid: string): Promise<DuelReport>;
+  /** Следующий этап активного турнира. */
+  tournamentStage(): Promise<StageReport>;
   /** Тест-драйв вне карьеры (1 или 2 игрока). */
   testDrive(players: 1 | 2): Promise<void>;
 }
+
+const driverName = (d: string): string => (d === 'player' ? 'Ты' : d);
 
 /** Главный экран карьеры (HTML-оверлей). Все изменения — через CareerManager. */
 export class GarageUI {
@@ -49,7 +53,7 @@ export class GarageUI {
   private async onClick(e: MouseEvent): Promise<void> {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
     if (!el || this.busy || el.hasAttribute('disabled')) return;
-    const { action, uid, spec, rival } = el.dataset;
+    const { action, uid, spec, rival, tour } = el.dataset;
     const c = this.career;
     this.flash = null;
     switch (action) {
@@ -83,6 +87,23 @@ export class GarageUI {
         });
         break;
       }
+      case 'tour-enter': {
+        const car = c.activeCar;
+        const r = c.enterTournament(tour!, car?.uid ?? '');
+        this.say(r.ok ? `Заявка принята: ${c.getTournament(tour!).name}` : r.reason!, r.ok ? 'ok' : 'err');
+        break;
+      }
+      case 'tour-stage':
+        await this.runBusy(async () => {
+          this.report = this.describeStage(await this.actions.tournamentStage());
+        });
+        break;
+      case 'tour-withdraw':
+        if (confirm('Сняться с турнира? Взнос не вернётся, полученные призы останутся.')) {
+          c.withdrawTournament();
+          this.say('Ты снялся с турнира');
+        }
+        break;
       case 'test1':
       case 'test2':
         await this.runBusy(() => this.actions.testDrive(action === 'test1' ? 1 : 2));
@@ -129,6 +150,63 @@ export class GarageUI {
     if (o.moneyDelta !== 0) lines.push(`<div>Деньги: ${o.moneyDelta > 0 ? '+' : '−'}${money(Math.abs(o.moneyDelta))}</div>`);
     if (o.bankrupt) lines.push(`<div class="lose"><b>БАНКРОТСТВО</b> — ни машин, ни денег на новую.</div>`);
     return lines.join('');
+  }
+
+  private describeStage(rep: StageReport): string {
+    const t = rep.tournament;
+    const rows = rep.entries.map((e) => `
+      <tr class="${e.driver === 'player' ? 'me' : ''}"><td>${e.place}</td><td>${esc(driverName(e.driver))}</td>
+      <td>${e.time === null ? 'сход' : e.time.toFixed(2) + ' с'}</td><td>+${e.points}</td></tr>`).join('');
+    const lines = [
+      `<h2 class="${rep.playerPlace <= 3 ? 'win' : 'lose'}">${esc(t.name)} · этап ${rep.stageIndex + 1}/${t.stages.length}: ${rep.playerPlace}-е место</h2>`,
+      `<table class="g-table"><tr><th>#</th><th>Гонщик</th><th>Время</th><th>Очки</th></tr>${rows}</table>`,
+      rep.prize > 0 ? `<div>Приз этапа: +${money(rep.prize)}</div>` : '<div>Без приза на этапе</div>',
+    ];
+    if (rep.final) {
+      const st = rep.final.standings.map((s, i) => `${i + 1}. ${esc(driverName(s.driver))} — ${s.points}`).join(' · ');
+      lines.push(`<div><b>Итог турнира: ${rep.final.place}-е место</b>${rep.final.prize > 0 ? ` · приз +${money(rep.final.prize)}` : ''}</div>`);
+      lines.push(`<div class="g-sub">${st}</div>`);
+    }
+    return lines.join('');
+  }
+
+  private renderTournaments(): string {
+    const c = this.career;
+    const st = c.state;
+    return c.tournamentList.map((t) => {
+      const active = st.tournament?.id === t.id ? st.tournament : null;
+      const head = `
+        <div class="g-title">${esc(t.name)}</div>
+        <div class="g-sub">Взнос ${money(t.entryFee)} · ${t.stages.length} этапа: ${t.stages.join(' / ')} круга</div>
+        <div class="g-sub">Призы этапа ${t.stagePrizes.map(money).join(' / ')} · итог ${t.overallPrizes.map(money).join(' / ')}</div>`;
+      if (active) {
+        const run = c.canRunTournamentStage();
+        const car = c.getOwnedCar(active.carUid);
+        const carSpec = car ? c.getSpec(car.specId) : null;
+        const table = c.tournamentStandings().map((s, i) => `${i + 1}. ${esc(driverName(s.driver))} ${s.points}`).join(' · ');
+        return `
+          <div class="g-card active">${head}
+            <div class="g-sub">Машина: ${carSpec ? `${esc(carSpec.brand)} ${esc(carSpec.model)} (${car!.health}%)` : '—'}
+              · призовых ${money(active.prizeMoney)}</div>
+            <div class="g-sub">Очки: ${table}</div>
+            <div class="g-btns">
+              <button class="hot" data-action="tour-stage" ${run.ok ? '' : 'disabled'}>Этап ${active.stage + 1}/${t.stages.length}</button>
+              <button class="secondary" data-action="tour-withdraw">Сняться</button>
+              ${run.ok ? '' : `<span class="g-reason">${esc(run.reason ?? '')}</span>`}
+            </div>
+          </div>`;
+      }
+      const can = c.canEnterTournament(t.id, c.activeCar?.uid);
+      const field = t.field.map((g) => esc(g.name)).join(', ');
+      return `
+        <div class="g-card">${head}
+          <div class="g-sub">Соперники: ${field}</div>
+          <div class="g-btns">
+            <button data-action="tour-enter" data-tour="${t.id}" ${can.ok ? '' : 'disabled'}>Заявиться</button>
+            ${can.ok ? '' : `<span class="g-reason">${esc(can.reason ?? '')}</span>`}
+          </div>
+        </div>`;
+    }).join('');
   }
 
   render(): void {
@@ -199,7 +277,7 @@ export class GarageUI {
         ${this.report ? `<div class="g-report">${this.report}<button data-action="close-report">OK</button></div>` : ''}
         <div class="g-cols">
           <section><h3>Гараж ${st.garage.length}/${st.garageSlots}</h3>${garage}</section>
-          <section><h3>Салон</h3>${dealer}</section>
+          <section><h3>Салон</h3>${dealer}<h3>Турниры</h3>${this.renderTournaments()}</section>
           <section><h3>Ключ на капот</h3>${rivals}
             <h3>Тест-драйв</h3>
             <div class="g-card"><div class="g-sub">Обе машины салона, 100%, без влияния на карьеру. Esc — выход.</div>
@@ -208,7 +286,8 @@ export class GarageUI {
           </section>
         </div>
         <div class="g-footer">
-          <span>Дуэлей: ${st.stats.duelsWon}–${st.stats.duelsLost} · на ремонт потрачено ${money(st.stats.moneySpentOnRepairs)}</span>
+          <span>Дуэлей: ${st.stats.duelsWon}–${st.stats.duelsLost} · турниров выиграно ${st.stats.tournamentsWon ?? 0}
+            · призовых ${money(st.stats.prizeMoneyTotal ?? 0)} · на ремонт ${money(st.stats.moneySpentOnRepairs)}</span>
           <button class="secondary" data-action="reset">Новая карьера</button>
         </div>
       </div>`;

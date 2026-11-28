@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { Game } from './core/Game';
 import { CareerManager } from './career/CareerManager';
 import { playDuel } from './career/DuelFlow';
+import { playTournamentStage } from './career/TournamentFlow';
 import { DialogUI } from './ui/DialogUI';
 import { GarageUI } from './ui/GarageUI';
 import { VEHICLES } from './data/vehicles';
@@ -17,6 +18,7 @@ async function bootstrap(): Promise<void> {
   const dialog = new DialogUI(container);
   new GarageUI(container, career, {
     duel: (rivalId, stakeUid) => playDuel({ career, game, dialog }, rivalId, stakeUid),
+    tournamentStage: () => playTournamentStage({ career, game }),
     testDrive: async (players) => {
       await game.startSession({
         kind: 'free',

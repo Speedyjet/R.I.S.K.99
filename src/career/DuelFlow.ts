@@ -67,7 +67,7 @@ export async function playDuel(
   const stake = career.getOwnedCar(stakeUid)!;
 
   const race = await game.startSession({
-    kind: 'duel',
+    kind: 'race',
     cars: [{ spec: setup.stakeSpec, health: stake.health }],
     laps: setup.laps,
     targetTime: setup.targetTime,

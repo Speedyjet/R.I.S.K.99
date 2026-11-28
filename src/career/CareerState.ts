@@ -24,6 +24,29 @@ export interface RivalState {
   duelsLostByPlayer: number;
 }
 
+/** Результат одного участника на этапе турнира. */
+export interface StageEntry {
+  /** 'player' или имя соперника из TournamentSpec.field. */
+  driver: string;
+  /** null — не финишировал (машина разбита). */
+  time: number | null;
+  place: number;
+  points: number;
+}
+
+/** Текущий турнир (только один одновременно). */
+export interface TournamentProgress {
+  id: string;
+  /** Машина, заявленная на турнир — её нельзя продать или поставить в дуэли до конца. */
+  carUid: string;
+  /** Индекс следующего этапа. */
+  stage: number;
+  /** Результаты прошедших этапов. */
+  results: StageEntry[][];
+  /** Сколько призовых уже получено в этом турнире. */
+  prizeMoney: number;
+}
+
 export interface CareerStats {
   racesStarted: number;
   duelsWon: number;
@@ -31,6 +54,9 @@ export interface CareerStats {
   carsWon: number;
   carsLost: number;
   moneySpentOnRepairs: number;
+  tournamentsEntered?: number;
+  tournamentsWon?: number;
+  prizeMoneyTotal?: number;
 }
 
 export interface CareerState {
@@ -41,6 +67,8 @@ export interface CareerState {
   activeCarUid: string | null;
   rivals: Record<string, RivalState>;
   stats: CareerStats;
+  /** Активный турнир или null (поле добавлено позже — в старых сохранениях отсутствует). */
+  tournament?: TournamentProgress | null;
   /** Нет машин и денег на самую дешёвую — карьера окончена. */
   bankrupt: boolean;
 }
