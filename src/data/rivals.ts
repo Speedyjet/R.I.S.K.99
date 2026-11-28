@@ -24,7 +24,7 @@ export const RIVALS: RivalSpec[] = [
     nickname: 'Сварка',
     startingCarId: 'tsurugi-hayate-gt4',
     startingCarHealth: 88,
-    targetLapTime: 38,
+    targetLapTime: 32, // калибровка: игрок с первой попытки ~33 с/круг
     inkKnot: 'dana',
   },
 ];
