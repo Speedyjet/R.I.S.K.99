@@ -36,7 +36,7 @@ EXTERNAL duel_target_time(respect_delta)
 - losses_vs > 0:
     Опять ты. Как там пешком, нормально? #speaker:dana
 - wins_vs > 0:
-    Ты уехал на моей машине. Думал, я забуду? #speaker:dana
+    Ты уехал на моей машине. Думал, я забуду? Я теперь на {rival_car} — и я стала быстрее. #speaker:dana
 - else:
     Новенький. {player_car}, значит. Блестит, пока не поцарапали. #speaker:dana
 }

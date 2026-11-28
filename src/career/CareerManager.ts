@@ -158,6 +158,13 @@ export class CareerManager {
       // Соперники, добавленные после создания сохранения, получают стартовое состояние.
       const fresh = this.createNew();
       for (const id of Object.keys(fresh.rivals)) parsed.rivals[id] ??= fresh.rivals[id];
+      // Старые сохранения: соперник, оставшийся без машины, возвращается за реваншем.
+      for (const rs of Object.values(parsed.rivals)) {
+        if (!rs.carSpecId || !this.catalog.some((v) => v.id === rs.carSpecId)) {
+          rs.carSpecId = this.rivalReplacementCar(this.getRival(rs.id).startingCarId);
+          rs.carHealth = 100;
+        }
+      }
       // Машины, которых больше нет в каталоге, убираем, чтобы не падать при загрузке.
       parsed.garage = parsed.garage.filter((c) => this.catalog.some((v) => v.id === c.specId));
       if (parsed.activeCarUid && !parsed.garage.some((c) => c.uid === parsed.activeCarUid)) {
@@ -273,12 +280,23 @@ export class CareerManager {
 
   // ---------------------------------------------------------------- «Ключ на капот»
 
-  /** Эталонное время соперника: злой соперник (respect < 0) едет быстрее, до −8%. */
+  /**
+   * Эталонное время соперника:
+   * — злость (respect < 0) ускоряет до −8%;
+   * — каждая победа игрока над ним ускоряет ещё на 3% (до −15%) — реванш сложнее, фармить невыгодно.
+   */
   duelTargetTime(rivalId: string, laps = DUEL_LAPS, respectDelta = 0): number {
     const rival = this.getRival(rivalId);
-    const respect = clamp((this._state.rivals[rivalId]?.respect ?? 0) + respectDelta, -100, 100);
+    const rs = this._state.rivals[rivalId];
+    const respect = clamp((rs?.respect ?? 0) + respectDelta, -100, 100);
     const anger = clamp(-respect, 0, 100) / 100;
-    return Math.round(rival.targetLapTime * laps * (1 - 0.08 * anger) * 10) / 10;
+    const skill = Math.max(0.85, 1 - 0.03 * (rs?.duelsWonByPlayer ?? 0));
+    return Math.round(rival.targetLapTime * laps * (1 - 0.08 * anger) * skill * 10) / 10;
+  }
+
+  /** Машина, на которой проигравший соперник возвращается за реваншем (другая модель, если есть). */
+  private rivalReplacementCar(lostSpecId: string): string {
+    return (this.catalog.find((v) => v.id !== lostSpecId) ?? this.getSpec(lostSpecId)).id;
   }
 
   canStartDuel(rivalId: string, stakeUid: string): Result {
@@ -352,7 +370,9 @@ export class CareerManager {
         prizeSoldFor = this.resaleValue(setup.prizeSpec, setup.prizeHealth);
       }
       moneyDelta = setup.sideBet + prizeSoldFor;
-      rs.carSpecId = null; // соперник остался без машины
+      // Соперник возвращается за реваншем на другой машине (целой).
+      rs.carSpecId = this.rivalReplacementCar(setup.prizeSpec.id);
+      rs.carHealth = 100;
       rs.duelsWonByPlayer++;
       st.stats.duelsWon++;
       st.stats.carsWon++;
