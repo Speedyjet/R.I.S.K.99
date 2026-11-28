@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "~0.14.0",
+    "inkjs": "^2.2.0",
     "three": "~0.170.0"
   },
   "devDependencies": {
