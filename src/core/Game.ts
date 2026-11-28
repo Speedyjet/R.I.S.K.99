@@ -3,6 +3,9 @@ import { GameLoop } from './GameLoop';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { Car, type CarControls } from '../physics/Car';
 import { TestTrack } from '../track/TestTrack';
+import { SplineTrack } from '../track/SplineTrack';
+import type { RaceTrack } from '../track/RaceTrack';
+import { TRACKS } from '../data/tracks';
 import { InputManager, type PlayerIndex } from '../input/InputManager';
 import { SceneRenderer } from '../render/SceneRenderer';
 import { SplitScreen } from '../render/SplitScreen';
@@ -34,6 +37,8 @@ export interface SessionConfig {
   playersAtBack?: boolean;
   /** Сразу включить сплит-скрин (нужно ≥ 2 машин). */
   twoPlayers?: boolean;
+  /** Трасса заезда (id из TRACKS или 'polygon'); по умолчанию полигон. */
+  trackId?: string;
   /** Гражданский трафик: число машин (половина — по ходу, половина — навстречу). */
   traffic?: number;
 }
@@ -110,7 +115,9 @@ export class Game {
   private readonly chaseCams: [ChaseCamera, ChaseCamera] = [new ChaseCamera(), new ChaseCamera()];
   private readonly hud: Hud;
   private readonly raceHud: RaceHud;
-  private readonly track: TestTrack;
+  /** Все трассы стоят в одном мире физики (разнесены); активная — для текущего заезда. */
+  private readonly tracks = new Map<string, RaceTrack>();
+  private track: RaceTrack;
   private session: ActiveSession | null = null;
   private idleAngle = 0;
   private telemetryTimer = 0;
@@ -126,8 +133,12 @@ export class Game {
     this.physics = new PhysicsWorld(this.loop.fixedDt);
     this.sceneRenderer = new SceneRenderer(container);
 
-    this.track = new TestTrack(this.physics.world);
-    this.sceneRenderer.scene.add(this.track.group);
+    const polygon = new TestTrack(this.physics.world);
+    this.tracks.set(polygon.id, polygon);
+    for (const spec of TRACKS) this.tracks.set(spec.id, new SplineTrack(this.physics.world, spec));
+    for (const t of this.tracks.values()) this.sceneRenderer.scene.add(t.group);
+    this.track = polygon;
+    this.sceneRenderer.focusOn(polygon.center, polygon.radius, polygon.skyColor);
 
     this.split = new SplitScreen(this.sceneRenderer.renderer, [this.chaseCams[0].camera, this.chaseCams[1].camera]);
     this.hud = new Hud(container, {
@@ -144,6 +155,11 @@ export class Game {
     this.loop.start();
   }
 
+  /** Трассы для меню. */
+  get trackList(): { id: string; name: string }[] {
+    return [...this.tracks.values()].map((t) => ({ id: t.id, name: t.name }));
+  }
+
   get inSession(): boolean {
     return this.session !== null;
   }
@@ -156,6 +172,8 @@ export class Game {
   /** Начать заезд. Promise завершается по финишу/поломке (duel) или по Esc (free). */
   startSession(cfg: SessionConfig): Promise<SessionResult> {
     if (this.session) this.endSession();
+    this.track = this.tracks.get(cfg.trackId ?? 'polygon') ?? this.tracks.get('polygon')!;
+    this.sceneRenderer.focusOn(this.track.center, this.track.radius, this.track.skyColor);
     return new Promise((resolve) => {
       const cars: Car[] = [];
       const models: CarModel[] = [];
@@ -191,7 +209,7 @@ export class Game {
       this.raceHud.hide();
       console.info(`[Game] заезд «${cfg.kind}»: ${cfg.cars.map((c) => `${c.spec.brand} ${c.spec.model} (${c.health}%)`).join(', ')}`);
       logger.event('session.start', {
-        kind: cfg.kind, laps: cfg.laps ?? null, playersAtBack: cfg.playersAtBack ?? false,
+        kind: cfg.kind, track: this.track.id, laps: cfg.laps ?? null, playersAtBack: cfg.playersAtBack ?? false,
         opponents: opponents.map((o) => ({ name: o.name, spec: o.spec.id, skill: o.skill })),
         traffic: cfg.traffic ?? 0, cars: cfg.cars.map((c) => ({ spec: c.spec.id, health: c.health })),
       });
@@ -233,7 +251,7 @@ export class Game {
     const car = new Car(this.physics.world, o.spec, spawn.position, spawn.yaw);
     const aLat = 14 + (o.spec.aiMaxLateral - 14) * o.skill;
     const driver = new AIDriver(car, this.track, {
-      laneOffset: 4, // внутренняя траектория поворотов
+      laneOffset: this.track.racingLineOffset ?? 0,
       cruiseKmh: 400,
       direction: 1,
       maxLateralAccel: aLat,
@@ -436,8 +454,10 @@ export class Game {
   private renderIdle(dt: number): void {
     this.idleAngle += dt * 0.08;
     const cam = this.chaseCams[0].camera;
-    cam.position.set(Math.cos(this.idleAngle) * 260, 90, Math.sin(this.idleAngle) * 200);
-    cam.lookAt(0, 0, 0);
+    const c = this.track.center;
+    const r = this.track.radius;
+    cam.position.set(c.x + Math.cos(this.idleAngle) * r, c.y + 90, c.z + Math.sin(this.idleAngle) * r * 0.8);
+    cam.lookAt(c.x, c.y, c.z);
     this.audio.update([]);
     this.split.render(this.sceneRenderer.scene);
   }

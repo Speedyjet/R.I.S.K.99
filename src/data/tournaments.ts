@@ -15,6 +15,8 @@ export interface OpponentSpec {
 export interface TournamentSpec {
   id: string;
   name: string;
+  /** Трасса (id из TRACKS или 'polygon'). */
+  trackId: string;
   carClass: VehicleClass;
   entryFee: number;
   /** Круги на каждом этапе. */
@@ -39,11 +41,27 @@ export const TOURNAMENTS: TournamentSpec[] = [
   {
     id: 'polygon-cup-a',
     name: 'Кубок полигона · класс A',
+    trackId: 'polygon',
     carClass: 'A',
     entryFee: 1500,
     stages: [2, 3, 2],
     stagePrizes: [4000, 2000, 1000],
     overallPrizes: [5000, 2500, 1000],
+    field: [
+      { name: 'Ринат «Фура» Галеев', carId: 'halvorsen-vigil-rs', skill: 0.8 },
+      { name: 'Марта Лисс', carId: 'tsurugi-hayate-gt4', skill: 0.75 },
+      { name: 'Ким «Тихий» Оу', carId: 'tsurugi-hayate-gt4', skill: 0.5 },
+    ],
+  },
+  {
+    id: 'karven-cup-a',
+    name: 'Кубок перевала Карвен · класс A',
+    trackId: 'karven',
+    carClass: 'A',
+    entryFee: 2500,
+    stages: [1, 2, 1],
+    stagePrizes: [6000, 3000, 1500],
+    overallPrizes: [8000, 4000, 2000],
     field: [
       { name: 'Ринат «Фура» Галеев', carId: 'halvorsen-vigil-rs', skill: 0.8 },
       { name: 'Марта Лисс', carId: 'tsurugi-hayate-gt4', skill: 0.75 },

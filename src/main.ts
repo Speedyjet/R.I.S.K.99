@@ -39,14 +39,16 @@ async function bootstrap(): Promise<void> {
   new GarageUI(container, career, {
     duel: (rivalId, stakeUid) => playDuel({ career, game, dialog }, rivalId, stakeUid),
     tournamentStage: () => playTournamentStage({ career, game }),
-    testDrive: async (players) => {
+    testDrive: async (players, trackId) => {
       await game.startSession({
         kind: 'free',
         cars: VEHICLES.slice(0, 2).map((spec) => ({ spec, health: 100 })),
         twoPlayers: players === 2,
         traffic: 8,
+        trackId,
       });
     },
+    tracks: game.trackList,
   });
   (window as unknown as { __career: CareerManager }).__career = career; // отладка из консоли
   game.start();

@@ -1,15 +1,15 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 
+import type { RaceTrack, TrackSample } from './RaceTrack';
+
 /**
  * Тестовый полигон «стадион»: две прямые (разгонная 300 м) + два затяжных поворота R=80 м,
  * трамплин на нижней прямой, бетонные борта-коллайдеры по обеим сторонам дороги.
  * Плоскость XZ, движение по нижней прямой — в направлении +X.
  */
-export interface SpawnPoint {
-  position: THREE.Vector3;
-  yaw: number;
-}
+export type { SpawnPoint } from './RaceTrack';
+import type { SpawnPoint } from './RaceTrack';
 
 const STRAIGHT = 300;
 const RADIUS = 80;
@@ -21,7 +21,13 @@ const WALL_THICK = 0.6;
 const START_LINE_X = -120;
 const WALL_ROUND = 0.25;
 
-export class TestTrack {
+export class TestTrack implements RaceTrack {
+  readonly id = 'polygon';
+  readonly name = 'Полигон';
+  readonly center = new THREE.Vector3(0, 0, 0);
+  readonly radius = 260;
+  readonly racingLineOffset = 4; // оба поворота правые — внутренняя траектория
+  readonly skyColor = 0x9cc4e4;
   readonly group = new THREE.Group();
   readonly spawns: SpawnPoint[];
   private readonly centerline: THREE.Vector3[] = [];
@@ -109,7 +115,7 @@ export class TestTrack {
    * Точка осевой на прогрессе progress (0..1 от старта, любые значения — по модулю)
    * со смещением offset вправо по ходу движения (м). Для ИИ: полосы и упреждение.
    */
-  sampleAt(progress: number, offset = 0, out?: { position: THREE.Vector3; tangent: THREE.Vector3 }): { position: THREE.Vector3; tangent: THREE.Vector3 } {
+  sampleAt(progress: number, offset = 0, out?: TrackSample): TrackSample {
     const res = out ?? { position: new THREE.Vector3(), tangent: new THREE.Vector3() };
     const pts = this.centerline;
     const n = pts.length;

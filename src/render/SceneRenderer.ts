@@ -26,5 +26,19 @@ export class SceneRenderer {
     sc.left = -300; sc.right = 300; sc.top = 200; sc.bottom = -200;
     sc.near = 10; sc.far = 600;
     this.scene.add(this.sun);
+    this.scene.add(this.sun.target);
+  }
+
+  /** Свет, тени и небо — на активную трассу (трассы разнесены по миру). */
+  focusOn(center: THREE.Vector3, radius: number, skyColor = 0x9cc4e4): void {
+    this.sun.position.set(center.x + 120, center.y + 200, center.z + 80);
+    this.sun.target.position.copy(center);
+    const sc = this.sun.shadow.camera;
+    const r = Math.min(Math.max(radius, 200), 700);
+    sc.left = -r; sc.right = r; sc.top = r; sc.bottom = -r;
+    sc.far = 900;
+    sc.updateProjectionMatrix();
+    (this.scene.background as THREE.Color).setHex(skyColor);
+    (this.scene.fog as THREE.Fog).color.setHex(skyColor);
   }
 }

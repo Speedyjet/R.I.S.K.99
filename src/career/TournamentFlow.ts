@@ -17,6 +17,7 @@ export async function playTournamentStage(deps: { career: CareerManager; game: G
     kind: 'race',
     cars: [{ spec: career.getSpec(car.specId), health: car.health }],
     laps: t.stages[tp.stage],
+    trackId: t.trackId,
     opponents: t.field.map((o) => ({ name: o.name, spec: career.getSpec(o.carId), skill: o.skill })),
     playersAtBack: true,
   });

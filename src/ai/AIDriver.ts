@@ -157,7 +157,7 @@ export class AIDriver {
     const s = this.path.sampleAt(progress, this.offset, this.sA);
     const t = s.tangent.clone().multiplyScalar(this.opts.direction);
     const yaw = Math.atan2(-t.z, t.x);
-    this.car.teleport(s.position.clone().setY(1.2), yaw);
+    this.car.teleport(s.position.clone().setY(s.position.y + 1.2), yaw); // над дорогой с учётом рельефа
     this.needsRespawn = false;
     this.flippedTimer = 0;
     this.stuckTimer = 0;

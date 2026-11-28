@@ -11,8 +11,10 @@ export interface GarageActions {
   duel(rivalId: string, stakeUid: string): Promise<DuelReport>;
   /** Следующий этап активного турнира. */
   tournamentStage(): Promise<StageReport>;
-  /** Тест-драйв вне карьеры (1 или 2 игрока). */
-  testDrive(players: 1 | 2): Promise<void>;
+  /** Тест-драйв вне карьеры (1 или 2 игрока) на выбранной трассе. */
+  testDrive(players: 1 | 2, trackId: string): Promise<void>;
+  /** Трассы для выбора в тест-драйве. */
+  tracks: { id: string; name: string }[];
 }
 
 const logConfirm = (action: string, ok: boolean): boolean => {
@@ -73,7 +75,7 @@ export class GarageUI {
   private async onClick(e: MouseEvent): Promise<void> {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
     if (!el || this.busy || el.hasAttribute('disabled')) return;
-    const { action, uid, spec, rival, tour } = el.dataset;
+    const { action, uid, spec, rival, tour, track } = el.dataset;
     logger.event('ui.click', { action, uid, spec, rival, tour, money: this.career.state.money });
     const c = this.career;
     this.flash = null;
@@ -127,7 +129,7 @@ export class GarageUI {
         break;
       case 'test1':
       case 'test2':
-        await this.runBusy(() => this.actions.testDrive(action === 'test1' ? 1 : 2));
+        await this.runBusy(() => this.actions.testDrive(action === 'test1' ? 1 : 2, track ?? 'polygon'));
         break;
       case 'close-report':
         this.report = null;
@@ -198,6 +200,7 @@ export class GarageUI {
       const active = st.tournament?.id === t.id ? st.tournament : null;
       const head = `
         <div class="g-title">${esc(t.name)}</div>
+        <div class="g-sub">Трасса: ${esc(this.actions.tracks.find((x) => x.id === t.trackId)?.name ?? t.trackId)}</div>
         <div class="g-sub">Взнос ${money(t.entryFee)} · ${t.stages.length} этапа: ${t.stages.join(' / ')} круга</div>
         <div class="g-sub">Призы этапа ${t.stagePrizes.map(money).join(' / ')} · итог ${t.overallPrizes.map(money).join(' / ')}</div>`;
       if (active) {
@@ -303,7 +306,9 @@ export class GarageUI {
           <section><h3>Ключ на капот</h3>${rivals}
             <h3>Тест-драйв</h3>
             <div class="g-card"><div class="g-sub">Обе машины салона, 100%, без влияния на карьеру, с гражданским трафиком (по ходу и навстречу). Esc — выход.</div>
-              <div class="g-btns"><button data-action="test1">1 игрок</button><button data-action="test2">2 игрока</button></div>
+              ${this.actions.tracks.map((tr) => `
+              <div class="g-btns"><span class="g-track">${esc(tr.name)}</span>
+                <button data-action="test1" data-track="${tr.id}">1 игрок</button><button data-action="test2" data-track="${tr.id}">2 игрока</button></div>`).join('')}
             </div>
           </section>
         </div>
