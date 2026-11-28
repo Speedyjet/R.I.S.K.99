@@ -15,6 +15,7 @@ import { RaceSession } from '../race/RaceSession';
 import type { VehicleSpec } from '../data/VehicleSpec';
 import { AIDriver } from '../ai/AIDriver';
 import { TRAFFIC_VEHICLES } from '../data/traffic';
+import { logger } from '../debug/Logger';
 
 export interface SessionCar {
   spec: VehicleSpec;
@@ -65,6 +66,8 @@ interface ActiveSession {
   result: SessionResult | null;
 }
 
+const round1 = (v: number): number => Math.round(v * 10) / 10;
+const round3 = (v: number): number => Math.round(v * 1000) / 1000;
 const IDLE_CONTROLS: CarControls = { throttle: 0, brake: 0, steer: 0, handbrake: true };
 const HELP_FREE = 'R/Y — на колёса · Space — ручник · M — звук · F5 — ремонт · Esc — в гараж';
 const HELP_DUEL = 'R/Y — на колёса · Space — ручник · M — звук';
@@ -83,6 +86,7 @@ export class Game {
   private readonly track: TestTrack;
   private session: ActiveSession | null = null;
   private idleAngle = 0;
+  private telemetryTimer = 0;
   private readonly tmpPos = new THREE.Vector3();
   private readonly tmpRot = new THREE.Quaternion();
 
@@ -150,6 +154,10 @@ export class Game {
       this.hud.setVisible(true);
       this.raceHud.hide();
       console.info(`[Game] заезд «${cfg.kind}»: ${cfg.cars.map((c) => `${c.spec.brand} ${c.spec.model} (${c.health}%)`).join(', ')}`);
+      logger.event('session.start', {
+        kind: cfg.kind, laps: cfg.laps ?? null, targetTime: cfg.targetTime ?? null, rival: cfg.rivalLabel ?? null,
+        traffic: cfg.traffic ?? 0, cars: cfg.cars.map((c) => ({ spec: c.spec.id, health: c.health })),
+      });
     });
   }
 
@@ -162,6 +170,10 @@ export class Game {
       lapTimes: s.race?.racers[0].lapTimes ?? [],
       healths: s.cars.map((c) => c.damage.health),
     };
+    logger.event('session.end', {
+      kind: s.cfg.kind, completed: result.completed, time: result.time, lapTimes: result.lapTimes,
+      healths: result.healths.map((h) => Math.round(h)), elapsed: s.race ? Math.round(s.race.elapsed * 100) / 100 : null,
+    });
     s.cars.forEach((c) => c.dispose(this.physics.world));
     s.models.forEach((m) => m.dispose());
     s.engines.forEach((e) => this.audio.removeSource(e));
@@ -202,6 +214,7 @@ export class Game {
 
   /** Переставить сломавшуюся машину трафика туда, где её не видно игрокам (≥ 120 м). */
   private respawnTraffic(a: AICar, players: Car[]): void {
+    logger.event('traffic.respawn', { spec: a.car.spec.id, wrecked: a.car.damage.wrecked, x: round1(a.car.currPos.x), z: round1(a.car.currPos.z) });
     for (let tries = 0; tries < 12; tries++) {
       const p = Math.random();
       const pos = this.track.sampleAt(p).position;
@@ -241,7 +254,27 @@ export class Game {
     for (let i = 0; i < s.cars.length; i++) {
       const car = s.cars[i];
       car.postStep(dt);
-      if (car.damage.lastImpactStrength > 0) this.input.rumble(i as PlayerIndex, car.damage.lastImpactStrength, 180);
+      if (car.damage.lastImpactStrength > 0) {
+        this.input.rumble(i as PlayerIndex, car.damage.lastImpactStrength, 180);
+        logger.event('impact', {
+          player: i, dv: round1(car.damage.lastImpactDv), damage: round1(car.damage.lastImpactDamage),
+          health: round1(car.damage.health), speedKmh: Math.round(Math.abs(car.speedMs) * 3.6),
+          x: round1(car.currPos.x), z: round1(car.currPos.z), progress: round3(this.track.progressAt(car.currPos)),
+          wrecked: car.damage.wrecked,
+        });
+      }
+    }
+    this.telemetryTimer += dt;
+    if (this.telemetryTimer >= 0.5) {
+      this.telemetryTimer = 0;
+      s.cars.forEach((car, i) => {
+        const r = s.race?.racers[i];
+        logger.telemetry('car', {
+          player: i, v: Math.round(car.speedMs * 3.6), rpm: Math.round(car.rpm), gear: car.gear, hp: Math.round(car.damage.health),
+          x: round1(car.currPos.x), y: round1(car.currPos.y), z: round1(car.currPos.z),
+          progress: round3(this.track.progressAt(car.currPos)), lap: r?.lap ?? null, wheels: car.wheelsInContact,
+        });
+      });
     }
 
     if (s.race && s.endTimer === null) {
@@ -292,6 +325,7 @@ export class Game {
       if (r && s.cars[i] && s.endTimer === null) {
         s.cars[i].resetUpright();
         console.info(`[Game] P${i + 1}: машина поставлена на колёса`);
+        logger.event('car.reset', { player: i, x: round1(s.cars[i].currPos.x), z: round1(s.cars[i].currPos.z) });
       }
     });
 

@@ -1,6 +1,7 @@
 import './screens.css';
 import type { CareerManager, StageReport } from '../career/CareerManager';
 import type { DuelReport } from '../career/DuelFlow';
+import { logger } from '../debug/Logger';
 
 const money = (v: number): string => '$' + Math.round(v).toLocaleString('ru-RU');
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -14,6 +15,10 @@ export interface GarageActions {
   testDrive(players: 1 | 2): Promise<void>;
 }
 
+const logConfirm = (action: string, ok: boolean): boolean => {
+  logger.event('ui.confirm', { action, ok });
+  return ok;
+};
 const driverName = (d: string): string => (d === 'player' ? 'Ты' : d);
 
 /** Главный экран карьеры (HTML-оверлей). Все изменения — через CareerManager. */
@@ -46,6 +51,7 @@ export class GarageUI {
   }
 
   private say(text: string, kind: 'ok' | 'err' = 'ok'): void {
+    logger.event('ui.message', { text, kind });
     this.flash = { text, kind };
     this.render();
   }
@@ -54,6 +60,7 @@ export class GarageUI {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
     if (!el || this.busy || el.hasAttribute('disabled')) return;
     const { action, uid, spec, rival, tour } = el.dataset;
+    logger.event('ui.click', { action, uid, spec, rival, tour, money: this.career.state.money });
     const c = this.career;
     this.flash = null;
     switch (action) {
@@ -70,7 +77,7 @@ export class GarageUI {
       }
       case 'sell': {
         const value = c.sellValue(uid!);
-        if (!confirm(`Продать машину салону за ${money(value)}?`)) return;
+        if (!confirm(`Продать машину салону за ${money(value)}?`)) { logger.event('ui.confirm', { action, ok: false }); return; }
         const r = c.sellCar(uid!);
         this.say(r.ok ? `Продано за ${money(value)}` : r.reason!, r.ok ? 'ok' : 'err');
         break;
@@ -99,7 +106,7 @@ export class GarageUI {
         });
         break;
       case 'tour-withdraw':
-        if (confirm('Сняться с турнира? Взнос не вернётся, полученные призы останутся.')) {
+        if (logConfirm(action!, confirm('Сняться с турнира? Взнос не вернётся, полученные призы останутся.'))) {
           c.withdrawTournament();
           this.say('Ты снялся с турнира');
         }
@@ -113,7 +120,7 @@ export class GarageUI {
         this.render();
         break;
       case 'reset':
-        if (confirm('Начать карьеру заново? Текущее сохранение будет удалено.')) {
+        if (logConfirm(action!, confirm('Начать карьеру заново? Текущее сохранение будет удалено.'))) {
           c.reset();
           this.report = null;
           this.say('Новая карьера начата');

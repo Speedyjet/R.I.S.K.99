@@ -16,6 +16,9 @@ export class DamageModel {
   private cooldown = 0;
   /** Последний зафиксированный удар — для вибрации геймпада. */
   lastImpactStrength = 0;
+  /** Δv и урон последнего удара — для журнала. */
+  lastImpactDv = 0;
+  lastImpactDamage = 0;
 
   /** Порог |Δv| (м/с за шаг), ниже которого удар не считается. */
   private readonly threshold = 3.0;
@@ -33,6 +36,8 @@ export class DamageModel {
     if (effective < this.threshold || this.cooldown > 0 || this.wrecked) return 0;
 
     const dmg = (effective - this.threshold) * this.damagePerMs;
+    this.lastImpactDv = effective;
+    this.lastImpactDamage = Math.min(dmg, this.health);
     this.health = Math.max(0, this.health - dmg);
     this.cooldown = 0.15;
     if (this.steerBiasSign === 0) this.steerBiasSign = Math.random() < 0.5 ? -1 : 1;

@@ -8,7 +8,8 @@
     "dev": "npm run ink && vite",
     "build": "npm run ink && tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "logs": "node tools/analyze-logs.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "~0.14.0",

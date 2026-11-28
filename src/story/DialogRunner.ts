@@ -2,6 +2,7 @@ import { Story } from 'inkjs';
 // JSON-компиляция rivals.ink (npm run ink). ?raw — строкой: компилятор пишет BOM,
 // который JSON-плагин Vite и сам Story не переваривают.
 import rivalsInkJson from './rivals.ink.json?raw';
+import { logger } from '../debug/Logger';
 
 export type InkValue = string | number | boolean;
 export type InkVars = Record<string, InkValue>;
@@ -73,6 +74,7 @@ export async function runDialog(view: DialogView, opts: DialogOptions): Promise<
       if (pending) await view.showLine(pending, choices.length === 0);
       if (choices.length === 0) break;
       const idx = await view.choose(choices.map((c) => c.text));
+      logger.event('dialog.choice', { knot: opts.knot, index: idx, text: choices[idx]?.text });
       story.ChooseChoiceIndex(idx);
     }
   } finally {
@@ -84,5 +86,6 @@ export async function runDialog(view: DialogView, opts: DialogOptions): Promise<
     const v = story.variablesState.$(name);
     if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') out[name] = v;
   }
+  logger.event('dialog.end', { knot: opts.knot, inputs: opts.inputs, outputs: out });
   return out;
 }
