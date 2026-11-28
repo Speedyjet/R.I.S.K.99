@@ -43,7 +43,7 @@ export const TRACKS: TrackSpec[] = [
       [-380, 5, 160],
       [-420, 2, 60],
     ],
-    roadHalfWidth: 7,
+    roadHalfWidth: 8, // 16 м: по журналу 14 м в «змейке» почти не прощали ошибок
     offset: { x: 0, z: 3000 },
     colors: { grass: 0x5d7f3e, sky: 0xa9c7dd, road: 0x3b3c41, wallA: 0xdedbd2, wallB: 0x2f6f9f },
     trees: 900,

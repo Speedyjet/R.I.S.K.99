@@ -32,6 +32,9 @@ const STEER_SLIP_MARGIN = 0.05;
 const GROUPS_CAR = (0x0002 << 16) | 0xffff;
 const GROUPS_GHOST = (0x0004 << 16) | 0x0001;
 
+/** Сколько держать тормоз на месте до включения заднего хода (с). */
+const REVERSE_DELAY = 0.4;
+
 /** Максимальное снижение сопротивления воздуха в слипстриме (вплотную за машиной). */
 const DRAFT_MAX = 0.4;
 /** Скорость нарастания / возврата руля (долей полного угла в секунду). */
@@ -87,6 +90,7 @@ export class Car {
   private steerCurrent = 0;
   private shiftTimer = 0;
   private reverse = false;
+  private reverseHold = 0;
   private readonly prevVel = new THREE.Vector3();
   private readonly tmpV = new THREE.Vector3();
   private readonly tmpV2 = new THREE.Vector3();
@@ -195,7 +199,11 @@ export class Car {
     const absSpeed = Math.abs(this.speedMs);
 
     // --- Задний ход: тормоз на месте включает R, газ возвращает D ---
-    if (!this.reverse && absSpeed < 1.0 && c.brake > 0.1 && c.throttle < 0.1) this.reverse = true;
+    // Задний ход — только если тормоз держат на месте дольше REVERSE_DELAY: после резкого
+    // торможения машина не уезжает назад сама (по журналу так терялись секунды на старте).
+    const holdingBrakeStill = !this.reverse && absSpeed < 1.0 && c.brake > 0.1 && c.throttle < 0.1;
+    this.reverseHold = holdingBrakeStill ? this.reverseHold + dt : 0;
+    if (holdingBrakeStill && this.reverseHold >= REVERSE_DELAY) this.reverse = true;
     if (this.reverse && c.throttle > 0.1 && this.speedMs > -1.0) this.reverse = false;
     const drive = this.reverse ? c.brake : c.throttle;
     const brakeIn = this.reverse ? c.throttle : c.brake;

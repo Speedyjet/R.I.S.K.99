@@ -10,6 +10,10 @@ const WALL_COLLIDER_HEIGHT = 4; // невидимая стенка выше бл
 const WALL_ROUND = 0.25;
 const WALL_GAP = 0.6; // от края асфальта до борта
 const UP = new THREE.Vector3(0, 1, 0);
+/** Поворот считается тугим (щиты-шевроны, полосатый борт) при радиусе меньше (м). */
+const TIGHT_RADIUS = 70;
+const STRIPE_RED = new THREE.Color(0xc8261c);
+const STRIPE_WHITE = new THREE.Color(0xf0eee8);
 
 /**
  * Трасса из данных (TrackSpec): осевая — замкнутая Catmull-Rom кривая с рельефом.
@@ -33,6 +37,9 @@ export class SplineTrack implements RaceTrack {
   private readonly tan: THREE.Vector3[] = [];
   private readonly right: THREE.Vector3[] = [];
   private readonly cumulative: number[] = [];
+  /** Кривизна в точке: радиус (м) и сторона поворота (+1 вправо, −1 влево). */
+  private readonly turnRadius: number[] = [];
+  private readonly turnSide: number[] = [];
 
   constructor(world: RAPIER.World, readonly spec: TrackSpec) {
     this.id = spec.id;
@@ -41,7 +48,9 @@ export class SplineTrack implements RaceTrack {
     this.skyColor = spec.colors.sky;
     this.buildCenterline();
     this.buildRoad(world);
+    this.measureCurvature();
     this.buildWalls(world);
+    this.buildCornerSigns();
     this.buildGroundAndScenery(world);
     this.buildStartLine();
     this.buildSpawns();
@@ -72,6 +81,78 @@ export class SplineTrack implements RaceTrack {
     this.length = s;
     box.getCenter(this.center);
     this.radius = box.getSize(new THREE.Vector3()).length() / 2;
+  }
+
+  /** Радиус и сторона поворота в каждой точке (по касательным ±12 м). */
+  private measureCurvature(): void {
+    const n = this.pts.length;
+    const k = 3;
+    for (let i = 0; i < n; i++) {
+      const a = this.tan[(i - k + n) % n];
+      const b = this.tan[(i + k) % n];
+      const ang = Math.acos(Math.max(-1, Math.min(1, a.dot(b))));
+      this.turnRadius.push(ang > 1e-4 ? (2 * k * STEP) / ang : Infinity);
+      // знак: поворот направо — касательная поворачивается к «вправо» (−tz, tx)
+      this.turnSide.push(Math.sign(-a.z * b.x + a.x * b.z) || 1);
+    }
+  }
+
+  /** Тугой поворот — радиус меньше TIGHT_RADIUS. */
+  private isTight(i: number): boolean {
+    return this.turnRadius[i] < TIGHT_RADIUS;
+  }
+
+  /**
+   * Предупреждающие щиты-шевроны: на внешней стороне каждого тугого поворота —
+   * за 40–80 м до входа и через весь поворот каждые ~16 м. Стрелка — в сторону поворота.
+   */
+  private buildCornerSigns(): void {
+    const n = this.pts.length;
+    const board = new THREE.BoxGeometry(0.12, 1.1, 2.2);
+    const shape = new THREE.Shape();
+    // шеврон «>» в плоскости XY, ширина 1.6 м, высота 0.9 м
+    shape.moveTo(-0.5, 0.45); shape.lineTo(-0.1, 0.45); shape.lineTo(0.5, 0); shape.lineTo(-0.1, -0.45); shape.lineTo(-0.5, -0.45); shape.lineTo(0.1, 0);
+    shape.closePath();
+    const chevGeo = new THREE.ShapeGeometry(shape);
+    const boardMat = new THREE.MeshLambertMaterial({ color: 0xf2c230 });
+    const chevMat = new THREE.MeshBasicMaterial({ color: 0x151515, side: THREE.DoubleSide });
+    const off = this.roadHalfWidth + WALL_GAP + WALL_THICK + 0.2;
+    const placed = new Set<number>();
+    const put = (i: number, side: number): void => {
+      if (placed.has(i)) return;
+      placed.add(i);
+      const p = this.pts[i];
+      const outer = -side; // внешняя сторона — противоположная повороту
+      const pos = p.clone().addScaledVector(this.right[i], outer * off).setY(p.y + 1.9);
+      const sign = new THREE.Group();
+      sign.add(new THREE.Mesh(board, boardMat));
+      // два шеврона на лицевой стороне (к подъезжающему водителю — против хода)
+      for (const dz of [-0.55, 0.55]) {
+        const c = new THREE.Mesh(chevGeo, chevMat);
+        c.rotation.y = -Math.PI / 2; // плоскость XY → плоскость YZ, лицом к −X (навстречу)
+        c.position.set(-0.07, 0, dz);
+        c.scale.x = side; // стрелка в сторону поворота
+        sign.add(c);
+      }
+      // щит повёрнут лицом к подъезжающему и на 25° к дороге
+      const yaw = Math.atan2(-this.tan[i].z, this.tan[i].x) + outer * THREE.MathUtils.degToRad(25);
+      sign.rotation.y = yaw;
+      sign.position.copy(pos);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.4, 5), boardMat);
+      post.position.set(0, -1.2, 0);
+      sign.add(post);
+      this.group.add(sign);
+    };
+    for (let i = 0; i < n; i++) {
+      const prev = (i - 1 + n) % n;
+      if (!this.isTight(i) || this.isTight(prev)) continue;
+      // вход в тугой поворот: щиты за 80, 60, 40 м и далее через поворот
+      const side = this.turnSide[(i + 4) % n];
+      for (const back of [20, 15, 10]) put((i - back + n) % n, side);
+      for (let j = i, steps = 0; this.isTight(j) && steps < n; j = (j + 1) % n, steps++) {
+        if (steps % 4 === 0) put(j, this.turnSide[j]);
+      }
+    }
   }
 
   /** Асфальт: визуальная лента + trimesh-коллайдер до линии бортов (машина у борта на земле). */
@@ -161,7 +242,9 @@ export class SplineTrack implements RaceTrack {
         const vy = mid.clone().addScaledVector(yAxis, WALL_VIS_HEIGHT / 2 - 0.3);
         m.compose(vy, q, new THREE.Vector3(len + 0.3, WALL_VIS_HEIGHT + 0.6, WALL_THICK));
         inst.setMatrixAt(k, m);
-        inst.setColorAt(k, Math.floor(i / 3) % 2 === 0 ? colA : colB);
+        // внешний борт тугого поворота — красно-белая полоса, видна издалека
+        const outerOfTight = this.isTight(i) && side === -this.turnSide[i];
+        inst.setColorAt(k, outerOfTight ? (i % 2 === 0 ? STRIPE_RED : STRIPE_WHITE) : Math.floor(i / 3) % 2 === 0 ? colA : colB);
         k++;
       }
     }
