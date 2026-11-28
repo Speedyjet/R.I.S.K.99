@@ -55,11 +55,16 @@ for (const file of chosen) {
   for (const s of sessions) {
     const d = s.start.data;
     const cars = d.cars.map((c) => `${c.spec}(${c.health}%)`).join(', ');
-    console.log(`  ${fmt(s.start.t)} ${d.kind}${d.laps ? ` ${d.laps} кр.` : ''}${d.targetTime ? ` эталон ${d.targetTime} с` : ''}${d.traffic ? ` трафик ${d.traffic}` : ''} · ${cars}`);
+    const opp = d.opponents?.length ? ` · соперники: ${d.opponents.map((o) => `${o.name.split(' ')[0]}(${o.spec.split('-')[1]}, ${o.skill})`).join(', ')}` : '';
+    console.log(`  ${fmt(s.start.t)} ${d.kind}${d.laps ? ` ${d.laps} кр.` : ''}${d.targetTime ? ` эталон ${d.targetTime} с` : ''}${d.traffic ? ` трафик ${d.traffic}` : ''} · ${cars}${opp}`);
     if (s.end) {
       const r = s.end.data;
       const verdict = r.completed ? `финиш ${r.time?.toFixed(2)} с${d.targetTime ? (r.time < d.targetTime ? ' (быстрее эталона)' : ` (+${(r.time - d.targetTime).toFixed(2)} к эталону)`) : ''}` : d.kind === 'free' ? 'выход' : 'СХОД';
       console.log(`     итог: ${verdict} · круги [${(r.lapTimes ?? []).map((x) => x.toFixed(2)).join(', ')}] · корпус на финише ${r.healths.join('/')}% · ${fmt(s.end.t - s.start.t)}`);
+      if (r.field?.length > 1) {
+        const sorted = [...r.field].sort((a, b) => (a.time ?? Infinity) - (b.time ?? Infinity));
+        console.log(`     места: ${sorted.map((f, i) => `${i + 1}. ${f.driver === 'player' ? 'ТЫ' : f.driver} ${f.time === null ? 'сход' : f.time.toFixed(2) + (f.projected ? '*' : '')}`).join(' · ')}`);
+      }
     } else console.log('     (не завершён — вкладку закрыли или журнал оборван)');
     const p0 = s.tele.filter((e) => e.data.player === 0);
     if (p0.length) {

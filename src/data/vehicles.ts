@@ -35,8 +35,8 @@ export const VEHICLES: VehicleSpec[] = [
     suspensionRelaxation: 3.6,
     maxSuspensionTravel: 0.25,
     maxSuspensionForce: 60000,
-    frictionSlipFront: 2.4,
-    frictionSlipRear: 2.25,
+    frictionSlipFront: 2.55,
+    frictionSlipRear: 2.4,
     sideFrictionStiffnessRear: 1.0,
     handbrakeSideFrictionStiffnessRear: 0.3,
     handbrakeFrictionSlipRear: 0.9,
@@ -56,9 +56,9 @@ export const VEHICLES: VehicleSpec[] = [
     handbrakeForce: 60,
 
     topSpeedKmh: 270,
-    aiMaxLateral: 28, // выше — заднеприводную Vigil разворачивает
+    aiMaxLateral: 30, // выше — заднеприводную Vigil разворачивает
     measured: { accel0to100: 3.71, brake100to0: 23.2 },
-    downforceCoefficient: 1.0,
+    downforceCoefficient: 1.2,
 
     bodyColor: 0xc8341e,
     accentColor: 0x1b1b1f,
@@ -92,13 +92,13 @@ export const VEHICLES: VehicleSpec[] = [
     suspensionRelaxation: 3.8,
     maxSuspensionTravel: 0.25,
     maxSuspensionForce: 60000,
-    frictionSlipFront: 2.5,
-    frictionSlipRear: 2.4,
+    frictionSlipFront: 2.75,
+    frictionSlipRear: 2.65,
     sideFrictionStiffnessRear: 1.0,
     handbrakeSideFrictionStiffnessRear: 0.35,
     handbrakeFrictionSlipRear: 1.0,
 
-    maxTorque: 315,
+    maxTorque: 345,
     idleRpm: 950,
     redlineRpm: 7800,
     gearRatios: [3.3, 2.2, 1.6, 1.25, 1.0, 0.84],
@@ -107,15 +107,15 @@ export const VEHICLES: VehicleSpec[] = [
     torqueCurveLow: 0.6,
     peakTorqueRpm: 5600,
 
-    maxSteerAngle: 0.58,
-    highSpeedSteerFactor: 0.5,
+    maxSteerAngle: 0.54,
+    highSpeedSteerFactor: 0.42,
     maxBrakeForce: 42,
     handbrakeForce: 55,
 
-    topSpeedKmh: 232,
-    aiMaxLateral: 32,
-    measured: { accel0to100: 4.88, brake100to0: 23.5 },
-    downforceCoefficient: 1.5,
+    topSpeedKmh: 240,
+    aiMaxLateral: 36,
+    measured: { accel0to100: 4.47, brake100to0: 23.3 },
+    downforceCoefficient: 1.7,
 
     bodyColor: 0x2a6fd6,
     accentColor: 0xe8e8ea,
