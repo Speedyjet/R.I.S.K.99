@@ -188,16 +188,22 @@ export class InputManager {
       handbrake = k.has('ControlRight') || k.has('Numpad0');
     }
 
+    let digitalSteer = steer !== 0;
     const pad = this.getPad(player);
     if (pad) {
       const padSteer = applyDeadzone(pad.axes[0] ?? 0);
-      if (Math.abs(padSteer) > Math.abs(steer)) steer = padSteer;
+      if (Math.abs(padSteer) > Math.abs(steer)) {
+        steer = padSteer;
+        digitalSteer = false;
+      }
       throttle = Math.max(throttle, pad.buttons[BTN_RT]?.value ?? 0);
       brake = Math.max(brake, pad.buttons[BTN_LT]?.value ?? 0);
       handbrake = handbrake || !!pad.buttons[BTN_A]?.pressed || !!pad.buttons[BTN_RB]?.pressed;
     }
 
-    return { throttle, brake, steer: Math.max(-1, Math.min(1, steer)), handbrake };
+    // Клавиша отпущена — руль тоже «цифровой» (быстрый возврат), если стик не трогали.
+    if (steer === 0 && !pad) digitalSteer = true;
+    return { throttle, brake, steer: Math.max(-1, Math.min(1, steer)), handbrake, digitalSteer, steerAssist: true };
   }
 
   /** Забрать накопленные одноразовые действия (вызывается раз за кадр). */

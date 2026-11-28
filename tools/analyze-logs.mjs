@@ -72,7 +72,8 @@ for (const file of chosen) {
       const air = p0.filter((e) => e.data.wheels < 4).length;
       console.log(`     скорость: макс ${Math.max(...vs)} км/ч, средняя ${(vs.reduce((a, b) => a + b, 0) / vs.length).toFixed(0)} км/ч · не все колёса на земле ${((air / p0.length) * 100).toFixed(0)}% времени · сбросов R: ${s.resets}`);
       const inCorner = (d) => (d.progress > 0.25 && d.progress < 0.5) || (d.progress > 0.75 && d.progress < 1);
-      const withInput = p0.filter((e) => e.data.thr !== undefined && e.data.lap !== null && e.data.lap >= 0);
+      // без стояния на старте: во время отсчёта машина на ручнике без газа — это не ввод игрока
+      const withInput = p0.filter((e) => e.data.thr !== undefined && e.data.lap !== null && !(e.data.v === 0 && e.data.thr === 0));
       if (withInput.length) {
         const avg = (arr, f) => (arr.length ? arr.reduce((a, e) => a + f(e.data), 0) / arr.length : 0);
         const c = withInput.filter((e) => inCorner(e.data)), st = withInput.filter((e) => !inCorner(e.data));

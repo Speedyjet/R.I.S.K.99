@@ -9,6 +9,10 @@ export interface CarControls {
   brake: number; // 0..1 (на месте — задний ход)
   steer: number; // -1 (влево) .. +1 (вправо)
   handbrake: boolean;
+  /** true — руль с клавиатуры (только 0/±1): включается плавное нарастание. ИИ и стик — без него. */
+  digitalSteer?: boolean;
+  /** true — ограничитель угла руля по сцеплению (руль игрока). ИИ рулит точно и обходится без него. */
+  steerAssist?: boolean;
 }
 
 /**
@@ -17,6 +21,12 @@ export interface CarControls {
  * Если в браузере руль окажется инвертирован — поменяй на +1.
  */
 const STEER_SIGN = -1;
+
+/** Ограничитель угла руля по сцеплению (см. preStep): запас на угол увода шин, рад. */
+const STEER_SLIP_MARGIN = 0.05;
+/** Скорость нарастания / возврата руля (долей полного угла в секунду). */
+const STEER_RAMP_IN = 4;
+const STEER_RAMP_OUT = 7;
 
 // Индексы колёс
 export const WHEEL_FL = 0;
@@ -55,6 +65,7 @@ export class Car {
 
   /** Выводится из spec.topSpeedKmh в конструкторе. */
   private readonly dragCoefficient: number;
+  /** Текущее положение руля −1..1 (доля допустимого угла). */
   private steerCurrent = 0;
   private shiftTimer = 0;
   private reverse = false;
@@ -229,11 +240,23 @@ export class Car {
 
     // --- Руль: сглаживание + уменьшение угла на скорости + увод от повреждений ---
     const speedT = THREE.MathUtils.clamp(absSpeed / 45, 0, 1);
-    const maxAngle = spec.maxSteerAngle * THREE.MathUtils.lerp(1, spec.highSpeedSteerFactor, speedT);
-    const target = c.steer * maxAngle;
-    const rate = (c.steer === 0 ? 4.0 : 2.5) * dt;
-    this.steerCurrent += THREE.MathUtils.clamp(target - this.steerCurrent, -rate, rate);
-    const steerAngle = STEER_SIGN * (this.steerCurrent + this.damage.steerBias);
+    let maxAngle = spec.maxSteerAngle * THREE.MathUtils.lerp(1, spec.highSpeedSteerFactor, speedT);
+    // Ограничитель по сцеплению (как в аркадных гонках): на скорости колёса не поворачиваются
+    // дальше угла, при котором шины ещё держат: L·a_пред / v² + запас на увод.
+    // Иначе «до упора» с клавиатуры даёт снос передней оси и гасит скорость в повороте.
+    if (c.steerAssist && absSpeed > 5) {
+      const wheelbase = spec.wheelBaseFront + spec.wheelBaseRear;
+      maxAngle = Math.min(maxAngle, (wheelbase * spec.aiMaxLateral) / (absSpeed * absSpeed) + STEER_SLIP_MARGIN);
+    }
+    // Руль нарастает плавно в долях от допустимого угла: от 0 до упора за ~1/STEER_RAMP_IN с,
+    // возврат быстрее. Короткое нажатие клавиши — небольшой поворот, долгое — полный.
+    // Для стика и ИИ — прежний предел скорости поворота колёс 2.5 рад/с (в долях текущего угла).
+    const analogRate = Math.min(50, 2.5 / Math.max(maxAngle, 0.01));
+    const rampRate = (c.digitalSteer
+      ? (Math.abs(c.steer) < Math.abs(this.steerCurrent) || c.steer * this.steerCurrent < 0 ? STEER_RAMP_OUT : STEER_RAMP_IN)
+      : analogRate) * dt;
+    this.steerCurrent += THREE.MathUtils.clamp(c.steer - this.steerCurrent, -rampRate, rampRate);
+    const steerAngle = STEER_SIGN * (this.steerCurrent * maxAngle + this.damage.steerBias);
     ctrl.setWheelSteering(WHEEL_FL, steerAngle);
     ctrl.setWheelSteering(WHEEL_FR, steerAngle);
 
