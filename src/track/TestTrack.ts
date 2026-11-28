@@ -17,6 +17,7 @@ const ROAD_HALF_WIDTH = 9;
 const WALL_HEIGHT = 1.2;
 const WALL_THICK = 0.6;
 const START_LINE_X = -120;
+const WALL_ROUND = 0.25;
 
 export class TestTrack {
   readonly group = new THREE.Group();
@@ -38,10 +39,11 @@ export class TestTrack {
     this.buildStartLine(START_LINE_X);
     this.startS = START_LINE_X - (-STRAIGHT / 2); // стартовая линия — на нижней прямой, начинающейся в точке 0
 
-    this.spawns = [
-      { position: new THREE.Vector3(-140, 1.2, -RADIUS - 3.5), yaw: 0 },
-      { position: new THREE.Vector3(-140, 1.2, -RADIUS + 3.5), yaw: 0 },
-    ];
+    // Стартовая решётка: ряды по 2 машины позади стартовой линии, шаг ряда 10 м.
+    this.spawns = [0, 1, 2, 3, 4, 5].map((i) => ({
+      position: new THREE.Vector3(-140 - Math.floor(i / 2) * 10, 1.2, -RADIUS + (i % 2 === 0 ? -3.5 : 3.5)),
+      yaw: 0,
+    }));
   }
 
   private buildCenterline(): void {
@@ -173,7 +175,10 @@ export class TestTrack {
 
       // Борт на сегменте p → next
       const seg = new THREE.Vector3().subVectors(next, p);
-      const len = seg.length() + 0.4; // небольшое перекрытие, чтобы не было щелей
+      // Коллайдер — ровно по сегменту, со скруглёнными краями: удлинённые прямоугольные блоки
+      // торчали «зубьями» на внутренней стороне поворота, и машина ловила их почти в лоб.
+      const len = seg.length();
+      const visLen = len + 0.4; // визуально — с перекрытием, чтобы не было щелей
       const yaw = Math.atan2(-seg.z, seg.x);
       const segNormal = new THREE.Vector3(-seg.z, 0, seg.x).normalize();
       const mid = p.clone().add(next).multiplyScalar(0.5);
@@ -181,14 +186,14 @@ export class TestTrack {
       for (const side of [-1, 1]) {
         const wc = mid.clone().addScaledVector(segNormal, side * (ROAD_HALF_WIDTH + WALL_THICK / 2 + 0.3));
         world.createCollider(
-          RAPIER.ColliderDesc.cuboid(len / 2, WALL_HEIGHT / 2, WALL_THICK / 2)
+          RAPIER.ColliderDesc.roundCuboid(len / 2 - WALL_ROUND, WALL_HEIGHT / 2 - WALL_ROUND, WALL_THICK / 2 - WALL_ROUND, WALL_ROUND)
             .setTranslation(wc.x, WALL_HEIGHT / 2, wc.z)
             .setRotation({ x: q.x, y: q.y, z: q.z, w: q.w })
             .setFriction(0.1)
             .setRestitution(0.2),
         );
         const mesh = new THREE.Mesh(wallGeo, i % 2 === 0 ? wallMatA : wallMatB);
-        mesh.scale.set(len, WALL_HEIGHT, WALL_THICK);
+        mesh.scale.set(visLen, WALL_HEIGHT, WALL_THICK);
         mesh.position.set(wc.x, WALL_HEIGHT / 2, wc.z);
         mesh.quaternion.copy(q);
         mesh.castShadow = true;

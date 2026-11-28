@@ -10,7 +10,6 @@ VAR rival_car = ""
 VAR respect = 0
 VAR wins_vs = 0
 VAR losses_vs = 0
-VAR target_time = 0
 VAR duel_result = "none"
 VAR money_delta = 0
 VAR prize_sold_for = 0
@@ -21,14 +20,7 @@ VAR duel_accepted = false
 VAR side_bet = 0
 VAR respect_delta = 0
 
-// Время соперника считает CareerManager (формула в одном месте — в TS).
-// Запасная реализация ниже нужна только для запуска истории без игры (inky, тесты).
-EXTERNAL duel_target_time(respect_delta)
-
 -> DONE
-
-=== function duel_target_time(delta) ===
-~ return target_time
 
 // ============================================================ Дана «Сварка» Корвин
 === dana ===
@@ -79,7 +71,11 @@ EXTERNAL duel_target_time(respect_delta)
 Последний шанс передумать. #speaker:dana
 * [Бросить ключ на капот.]
     ~ duel_accepted = true
-    Время пошло. Мне нужно {duel_target_time(respect_delta)} секунд — уложишься быстрее, и {rival_car} твоя. #speaker:dana
+    {respect_delta < 0:
+        Поехали. Приедешь первым — {rival_car} твоя. Только не рассчитывай, что я буду тормозить. #speaker:dana
+    - else:
+        Поехали. Два круга, кто первым пересечёт линию — тот и с ключами. #speaker:dana
+    }
     -> DONE
 * [«Я пас.»]
     ~ duel_accepted = false

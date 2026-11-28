@@ -33,8 +33,8 @@ export interface DuelSetup {
   laps: number;
   /** Побочная ставка деньгами (0 — без неё). Списывается только при проигрыше. */
   sideBet: number;
-  /** Эталонное время соперника на всю дистанцию (с). */
-  targetTime: number;
+  /** Уровень соперника на этот заезд (0..1). */
+  rivalSkill: number;
 }
 
 export interface DuelOutcome {
@@ -303,17 +303,17 @@ export class CareerManager {
   // ---------------------------------------------------------------- «Ключ на капот»
 
   /**
-   * Эталонное время соперника:
-   * — злость (respect < 0) ускоряет до −8%;
-   * — каждая победа игрока над ним ускоряет ещё на 3% (до −15%) — реванш сложнее, фармить невыгодно.
+   * Уровень соперника в дуэли (0..0.95):
+   * — злость (respect < 0) добавляет до +0.15;
+   * — каждая победа игрока над ним добавляет +0.05 (до +0.25) — реванш сложнее, фармить невыгодно.
    */
-  duelTargetTime(rivalId: string, laps = DUEL_LAPS, respectDelta = 0): number {
+  duelRivalSkill(rivalId: string, respectDelta = 0): number {
     const rival = this.getRival(rivalId);
     const rs = this._state.rivals[rivalId];
     const respect = clamp((rs?.respect ?? 0) + respectDelta, -100, 100);
     const anger = clamp(-respect, 0, 100) / 100;
-    const skill = Math.max(0.85, 1 - 0.03 * (rs?.duelsWonByPlayer ?? 0));
-    return Math.round(rival.targetLapTime * laps * (1 - 0.08 * anger) * skill * 10) / 10;
+    const revenge = Math.min(0.25, 0.05 * (rs?.duelsWonByPlayer ?? 0));
+    return Math.round(clamp(rival.skill + 0.15 * anger + revenge, 0, 0.95) * 100) / 100;
   }
 
   /** Машина, на которой проигравший соперник возвращается за реваншем (другая модель, если есть). */
@@ -354,7 +354,7 @@ export class CareerManager {
         prizeHealth: rs.carHealth,
         laps: DUEL_LAPS,
         sideBet: bet,
-        targetTime: this.duelTargetTime(rivalId),
+        rivalSkill: this.duelRivalSkill(rivalId),
       },
     };
   }
@@ -460,25 +460,6 @@ export class CareerManager {
     return { ok: true };
   }
 
-  /** Время соперника-эталона на этапе: круг × круги × детерминированный разброс ±1.2%. */
-  ghostStageTime(t: TournamentSpec, driverIndex: number, stage: number): number {
-    const spread = (((driverIndex * 7 + stage * 3) % 5) - 2) * 0.006;
-    return Math.round(t.field[driverIndex].lapTime * t.stages[stage] * (1 + spread) * 100) / 100;
-  }
-
-  /** Лучшее время соперников на текущем этапе (для HUD). */
-  currentStageLeader(): { name: string; time: number } | null {
-    const tp = this._state.tournament;
-    if (!tp) return null;
-    const t = this.getTournament(tp.id);
-    let best: { name: string; time: number } | null = null;
-    t.field.forEach((g, i) => {
-      const time = this.ghostStageTime(t, i, tp.stage);
-      if (!best || time < best.time) best = { name: g.name, time };
-    });
-    return best;
-  }
-
   canRunTournamentStage(): Result {
     const tp = this._state.tournament;
     if (!tp) return { ok: false, reason: 'Нет активного турнира' };
@@ -501,19 +482,18 @@ export class CareerManager {
   }
 
   /**
-   * Записать этап: место по времени (не финишировал — последний), приз за 1–3 место,
+   * Записать этап по результатам заезда: место по времени (сход — в конце), приз за 1–3 место,
    * урон машины. После последнего этапа — приз по очкам и закрытие турнира.
+   * @param results времена всех участников: driver = 'player' или имя соперника из TournamentSpec.field
    */
-  recordTournamentStage(time: number | null, healthAfter: number): StageReport {
+  recordTournamentStage(results: { driver: string; time: number | null }[], healthAfter: number): StageReport {
     const tp = this._state.tournament;
     if (!tp) throw new Error('[Career] нет активного турнира');
     const t = this.getTournament(tp.id);
     const stageIndex = tp.stage;
+    const time = results.find((r) => r.driver === 'player')?.time ?? null;
 
-    const raw: { driver: string; time: number | null }[] = [
-      { driver: 'player', time },
-      ...t.field.map((g, i) => ({ driver: g.name, time: this.ghostStageTime(t, i, stageIndex) })),
-    ];
+    const raw = [...results];
     raw.sort((a, b) => (a.time ?? Infinity) - (b.time ?? Infinity));
     const entries: StageEntry[] = raw.map((r, i) => ({
       driver: r.driver,

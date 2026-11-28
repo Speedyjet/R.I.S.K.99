@@ -19,6 +19,20 @@ const logConfirm = (action: string, ok: boolean): boolean => {
   logger.event('ui.confirm', { action, ok });
   return ok;
 };
+/** Полоски характеристик в духе витрины: 1..10 из замеров. */
+function showcase(spec: import('../data/VehicleSpec').VehicleSpec): string {
+  const lerp10 = (v: number, worst: number, best: number): number => Math.max(1, Math.min(10, Math.round(1 + (9 * (v - worst)) / (best - worst))));
+  const m = spec.measured;
+  const rows: [string, number, string][] = [
+    ['Разгон', m ? lerp10(m.accel0to100, 7, 3) : 0, m ? `0–100 за ${m.accel0to100.toFixed(1)} с` : '—'],
+    ['Скорость', lerp10(spec.topSpeedKmh, 200, 300), `${spec.topSpeedKmh} км/ч`],
+    ['Поворот', lerp10(spec.aiMaxLateral, 20, 36), `до ${(spec.aiMaxLateral / 9.81).toFixed(1)} g`],
+    ['Тормоза', m ? lerp10(m.brake100to0, 30, 20) : 0, m ? `100–0 за ${m.brake100to0.toFixed(1)} м` : '—'],
+  ];
+  return `<div class="g-stats">${rows.map(([label, v, hint]) => `
+    <div class="g-stat" title="${hint}"><span>${label}</span><div class="g-statbar"><div style="width:${v * 10}%"></div></div><em>${hint}</em></div>`).join('')}</div>`;
+}
+
 const driverName = (d: string): string => (d === 'player' ? 'Ты' : d);
 
 /** Главный экран карьеры (HTML-оверлей). Все изменения — через CareerManager. */
@@ -149,7 +163,7 @@ export class GarageUI {
     const time = rep.race?.time != null ? `${rep.race.time.toFixed(2)} с` : 'не финишировал';
     const lines = [
       `<h2 class="${o.won ? 'win' : 'lose'}">${o.won ? 'ПОБЕДА' : 'ПОРАЖЕНИЕ'}</h2>`,
-      `<div>Твоё время: <b>${time}</b> · эталон ${esc(s.rival.name)}: <b>${s.targetTime.toFixed(1)} с</b></div>`,
+      `<div>Твоё время: <b>${time}</b> · ${esc(s.rival.name)}: <b>${rep.rivalTime == null ? 'сход' : rep.rivalTime.toFixed(2) + ' с'}</b>${rep.race?.field.find((f) => f.driver !== 'player')?.projected ? ' (расчётное — ещё ехала)' : ''}</div>`,
     ];
     if (o.carGained) lines.push(`<div>+ ${esc(s.prizeSpec.brand)} ${esc(s.prizeSpec.model)} (${o.carGained.health}%) в гараже</div>`);
     if (o.prizeSoldFor > 0) lines.push(`<div>Гараж полон — ${esc(s.prizeSpec.model)} продана салону за ${money(o.prizeSoldFor)}</div>`);
@@ -204,7 +218,7 @@ export class GarageUI {
           </div>`;
       }
       const can = c.canEnterTournament(t.id, c.activeCar?.uid);
-      const field = t.field.map((g) => esc(g.name)).join(', ');
+      const field = t.field.map((g) => `${esc(g.name)} (${esc(c.getSpec(g.carId).model)})`).join(', ');
       return `
         <div class="g-card">${head}
           <div class="g-sub">Соперники: ${field}</div>
@@ -244,7 +258,8 @@ export class GarageUI {
       return `
         <div class="g-card">
           <div class="g-title">${esc(spec.brand)} ${esc(spec.model)}</div>
-          <div class="g-sub">${spec.year} · класс ${spec.class} · ${spec.drivetrain} · ${spec.topSpeedKmh} км/ч · ${spec.mass} кг</div>
+          <div class="g-sub">${spec.year} · класс ${spec.class} · ${spec.drivetrain} · ${spec.mass} кг</div>
+          ${showcase(spec)}
           <div class="g-btns">
             <button data-action="buy" data-spec="${spec.id}" ${can.ok ? '' : 'disabled'} title="${esc(can.reason ?? '')}">
               Купить ${money(spec.price)}</button>
@@ -263,7 +278,7 @@ export class GarageUI {
         <div class="g-card duel">
           <div class="g-title">${esc(rival.name)} «${esc(rival.nickname)}»</div>
           <div class="g-sub">Ставит: ${rcar ? `${esc(rcar.brand)} ${esc(rcar.model)} (${rs.carHealth}%)` : '— нечего ставить'}</div>
-          <div class="g-sub">Отношение: ${rs.respect > 0 ? '+' : ''}${rs.respect} · эталон ${c.duelTargetTime(rs.id).toFixed(1)} с за 2 круга
+          <div class="g-sub">Отношение: ${rs.respect > 0 ? '+' : ''}${rs.respect} · уровень ${Math.round(c.duelRivalSkill(rs.id) * 100)}% · 2 круга
             · счёт ${rs.duelsWonByPlayer}:${rs.duelsLostByPlayer}</div>
           <div class="g-sub">Твоя ставка: ${stakeSpec ? `${esc(stakeSpec.brand)} ${esc(stakeSpec.model)} (${stake!.health}%)` : '—'}</div>
           <div class="g-btns">

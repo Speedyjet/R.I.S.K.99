@@ -28,13 +28,21 @@ export interface SessionConfig {
   kind: 'free' | 'race';
   cars: SessionCar[];
   laps?: number;
-  /** Эталонное время соперника на всю дистанцию (для HUD и итога). */
-  targetTime?: number;
-  rivalLabel?: string;
+  /** Соперники на трассе (только для race). */
+  opponents?: SessionOpponent[];
+  /** Игроки стартуют за соперниками (турнир); иначе — в первом ряду (дуэль). */
+  playersAtBack?: boolean;
   /** Сразу включить сплит-скрин (нужно ≥ 2 машин). */
   twoPlayers?: boolean;
   /** Гражданский трафик: число машин (половина — по ходу, половина — навстречу). */
   traffic?: number;
+}
+
+export interface SessionOpponent {
+  name: string;
+  spec: VehicleSpec;
+  /** Уровень 0..1 → допустимое боковое ускорение ИИ: 14 + (spec.aiMaxLateral − 14)·skill. */
+  skill: number;
 }
 
 interface AICar {
@@ -42,6 +50,18 @@ interface AICar {
   model: CarModel;
   engine: EngineSource;
   driver: AIDriver;
+  /** Имя соперника-гонщика; у трафика — null. */
+  racerName: string | null;
+}
+
+/** Строка итоговой таблицы заезда. */
+export interface FieldResult {
+  /** 'player' для P1, 'player2' для P2, иначе имя соперника. */
+  driver: string;
+  /** Финишное или расчётное время; null — сход. */
+  time: number | null;
+  /** true — время расчётное (соперник ещё ехал, когда игрок закончил). */
+  projected: boolean;
 }
 
 export interface SessionResult {
@@ -51,6 +71,8 @@ export interface SessionResult {
   lapTimes: number[];
   /** Прочность каждой машины на финише. */
   healths: number[];
+  /** Все участники заезда (игроки и соперники) — для мест. Пусто в тест-драйве. */
+  field: FieldResult[];
 }
 
 interface ActiveSession {
@@ -133,8 +155,11 @@ export class Game {
       const cars: Car[] = [];
       const models: CarModel[] = [];
       const engines: EngineSource[] = [];
+      const opponents = cfg.kind === 'race' ? cfg.opponents ?? [] : [];
+      const playerSlot = (i: number): number => (cfg.playersAtBack ? opponents.length + i : i);
+      const opponentSlot = (i: number): number => (cfg.playersAtBack ? i : cfg.cars.length + i);
       cfg.cars.forEach((sc, i) => {
-        const spawn = this.track.spawns[i];
+        const spawn = this.track.spawns[playerSlot(i)];
         const car = new Car(this.physics.world, sc.spec, spawn.position, spawn.yaw);
         car.damage.setInitialHealth(sc.health);
         const model = new CarModel(car);
@@ -144,8 +169,11 @@ export class Game {
         engines.push(this.audio.createEngineSource());
         this.chaseCams[i].snap();
       });
-      const race = cfg.kind === 'race' ? new RaceSession(this.track, cars.length, cfg.laps ?? 2) : null;
-      const ai = this.spawnTraffic(cfg.traffic ?? 0);
+      const racers = opponents.map((o, i) => this.spawnRacer(o, opponentSlot(i)));
+      const race = cfg.kind === 'race' ? new RaceSession(this.track, cars.length + racers.length, cfg.laps ?? 2) : null;
+      const ai = [...racers, ...this.spawnTraffic(cfg.traffic ?? 0)];
+      const everyone = [...cars, ...ai.map((a) => a.car)];
+      for (const a of ai) a.driver.setOthers(everyone);
       this.session = { cfg, cars, models, engines, race, ai, resolve, endTimer: null, result: null };
       this.split.setSinglePlayer();
       if (cfg.twoPlayers && cars.length >= 2) this.split.toggleTwoPlayer();
@@ -155,7 +183,8 @@ export class Game {
       this.raceHud.hide();
       console.info(`[Game] заезд «${cfg.kind}»: ${cfg.cars.map((c) => `${c.spec.brand} ${c.spec.model} (${c.health}%)`).join(', ')}`);
       logger.event('session.start', {
-        kind: cfg.kind, laps: cfg.laps ?? null, targetTime: cfg.targetTime ?? null, rival: cfg.rivalLabel ?? null,
+        kind: cfg.kind, laps: cfg.laps ?? null, playersAtBack: cfg.playersAtBack ?? false,
+        opponents: opponents.map((o) => ({ name: o.name, spec: o.spec.id, skill: o.skill })),
         traffic: cfg.traffic ?? 0, cars: cfg.cars.map((c) => ({ spec: c.spec.id, health: c.health })),
       });
     });
@@ -169,9 +198,10 @@ export class Game {
       time: null,
       lapTimes: s.race?.racers[0].lapTimes ?? [],
       healths: s.cars.map((c) => c.damage.health),
+      field: [],
     };
     logger.event('session.end', {
-      kind: s.cfg.kind, completed: result.completed, time: result.time, lapTimes: result.lapTimes,
+      kind: s.cfg.kind, completed: result.completed, time: result.time, lapTimes: result.lapTimes, field: result.field,
       healths: result.healths.map((h) => Math.round(h)), elapsed: s.race ? Math.round(s.race.elapsed * 100) / 100 : null,
     });
     s.cars.forEach((c) => c.dispose(this.physics.world));
@@ -187,6 +217,36 @@ export class Game {
     this.hud.setVisible(false);
     this.raceHud.hide();
     s.resolve(result);
+  }
+
+  /** Соперник-гонщик на месте стартовой решётки. */
+  private spawnRacer(o: SessionOpponent, slot: number): AICar {
+    const spawn = this.track.spawns[slot];
+    const car = new Car(this.physics.world, o.spec, spawn.position, spawn.yaw);
+    const aLat = 14 + (o.spec.aiMaxLateral - 14) * o.skill;
+    const driver = new AIDriver(car, this.track, {
+      laneOffset: 4, // внутренняя траектория поворотов
+      cruiseKmh: 400,
+      direction: 1,
+      maxLateralAccel: aLat,
+      brakeDecel: Math.min(12, aLat * 0.4),
+    });
+    const model = new CarModel(car);
+    this.sceneRenderer.scene.add(model.root);
+    return { car, model, engine: this.audio.createEngineSource(), driver, racerName: o.name };
+  }
+
+  /** Итоговая таблица: игроки, затем соперники в порядке RaceSession. */
+  private buildField(s: ActiveSession): FieldResult[] {
+    const race = s.race;
+    if (!race) return [];
+    const names = [...s.cars.map((_, i) => (i === 0 ? 'player' : 'player2')), ...s.ai.filter((a) => a.racerName).map((a) => a.racerName!)];
+    const wrecked = [...s.cars, ...s.ai.filter((a) => a.racerName).map((a) => a.car)].map((c) => c.damage.wrecked);
+    return names.map((driver, i) => {
+      const r = race.racers[i];
+      const time = r.finished ? r.finishTime : wrecked[i] ? null : race.projectedTime(i);
+      return { driver, time, projected: !r.finished && time !== null };
+    });
   }
 
   /** Трафик равномерно по кругу: чётные — по ходу (правая полоса), нечётные — навстречу. */
@@ -206,7 +266,7 @@ export class Game {
       driver.placeAt(0.12 + (0.8 * i) / Math.max(1, count)); // старт игроков (~0.98) свободен
       const model = new CarModel(car);
       this.sceneRenderer.scene.add(model.root);
-      out.push({ car, model, engine: this.audio.createEngineSource(), driver });
+      out.push({ car, model, engine: this.audio.createEngineSource(), driver, racerName: null });
     }
     if (count > 0) console.info(`[Game] трафик: ${count} машин`);
     return out;
@@ -249,7 +309,12 @@ export class Game {
     this.physics.step();
     for (const a of s.ai) {
       a.car.postStep(dt);
-      if (a.driver.needsRespawn || a.car.damage.wrecked) this.respawnTraffic(a, s.cars);
+      if (a.racerName) {
+        // гонщика ставим на колёса там же, где он застрял; разбитый — сход
+        if (a.driver.needsRespawn && !a.car.damage.wrecked) a.driver.placeAt(this.track.progressAt(a.car.currPos));
+      } else if (a.driver.needsRespawn || a.car.damage.wrecked) {
+        this.respawnTraffic(a, s.cars);
+      }
     }
     for (let i = 0; i < s.cars.length; i++) {
       const car = s.cars[i];
@@ -278,16 +343,16 @@ export class Game {
     }
 
     if (s.race && s.endTimer === null) {
-      s.race.update(dt, s.cars.map((c) => c.currPos));
+      s.race.update(dt, [...s.cars.map((c) => c.currPos), ...s.ai.filter((a) => a.racerName).map((a) => a.car.currPos)]);
       const r = s.race.racers[0];
       if (r.finished) {
-        s.result = { completed: true, time: r.finishTime, lapTimes: [...r.lapTimes], healths: s.cars.map((c) => c.damage.health) };
+        const field = this.buildField(s);
+        s.result = { completed: true, time: r.finishTime, lapTimes: [...r.lapTimes], healths: s.cars.map((c) => c.damage.health), field };
         s.endTimer = 3;
-        const target = s.cfg.targetTime;
-        const verdict = target === undefined ? '' : r.finishTime! < target ? ' — ты быстрее!' : ' — медленнее эталона';
-        this.raceHud.message(`ФИНИШ ${r.finishTime!.toFixed(2)} с${verdict}`);
+        const place = field.length > 1 ? [...field].sort((a, b) => (a.time ?? Infinity) - (b.time ?? Infinity)).findIndex((f) => f.driver === 'player') + 1 : 0;
+        this.raceHud.message(`ФИНИШ ${r.finishTime!.toFixed(2)} с${place ? ` — ${place}-е место` : ''}`);
       } else if (s.cars[0].damage.wrecked) {
-        s.result = { completed: false, time: null, lapTimes: [...r.lapTimes], healths: s.cars.map((c) => c.damage.health) };
+        s.result = { completed: false, time: null, lapTimes: [...r.lapTimes], healths: s.cars.map((c) => c.damage.health), field: this.buildField(s) };
         s.endTimer = 3;
         this.raceHud.message('МАШИНА РАЗБИТА — заезд проигран');
       }
@@ -347,7 +412,9 @@ export class Game {
     this.audio.update(this.split.activeCameras);
     this.split.render(this.sceneRenderer.scene);
     this.hud.update(s.cars, this.split, this.input.padStatus, this.loop.fps, this.audio.state);
-    if (s.race && s.endTimer === null) this.raceHud.update(s.race, s.cfg.targetTime ?? null, s.cfg.rivalLabel ?? null);
+    if (s.race && s.endTimer === null) {
+      this.raceHud.update(s.race, ['Ты', ...s.cars.slice(1).map(() => 'P2'), ...s.ai.filter((a) => a.racerName).map((a) => a.racerName!)]);
+    }
   }
 
   /** Фон меню: медленный облёт полигона. */

@@ -1,8 +1,10 @@
 import type { VehicleSpec } from './VehicleSpec';
 
 /**
- * Две вымышленные модели конца 90-х. Названия и бренды придуманы,
- * дизайн композитный (клиновидный нос + широкая корма + антикрыло).
+ * Две вымышленные модели конца 90-х с разными характерами:
+ *  — Vigil RS: «ракета» — мощный мотор и максималка, но меньше сцепления и прижима, руль ленивее;
+ *  — Hayate GT-4: «цепкая» — слабее на прямой, но полный привод, сцепление, прижим и острый руль.
+ * Названия и бренды придуманы, дизайн композитный (клиновидный нос + широкая корма + антикрыло).
  */
 export const VEHICLES: VehicleSpec[] = [
   {
@@ -33,13 +35,13 @@ export const VEHICLES: VehicleSpec[] = [
     suspensionRelaxation: 3.6,
     maxSuspensionTravel: 0.25,
     maxSuspensionForce: 60000,
-    frictionSlipFront: 2.6,
-    frictionSlipRear: 2.4,
+    frictionSlipFront: 2.4,
+    frictionSlipRear: 2.25,
     sideFrictionStiffnessRear: 1.0,
     handbrakeSideFrictionStiffnessRear: 0.3,
     handbrakeFrictionSlipRear: 0.9,
 
-    maxTorque: 380,
+    maxTorque: 440,
     idleRpm: 900,
     redlineRpm: 7600,
     gearRatios: [3.1, 2.1, 1.55, 1.2, 0.98, 0.82],
@@ -48,13 +50,15 @@ export const VEHICLES: VehicleSpec[] = [
     torqueCurveLow: 0.55,
     peakTorqueRpm: 5200,
 
-    maxSteerAngle: 0.55,
-    highSpeedSteerFactor: 0.35,
+    maxSteerAngle: 0.5,
+    highSpeedSteerFactor: 0.32,
     maxBrakeForce: 40,
     handbrakeForce: 60,
 
-    topSpeedKmh: 255,
-    downforceCoefficient: 1.4,
+    topSpeedKmh: 270,
+    aiMaxLateral: 28, // выше — заднеприводную Vigil разворачивает
+    measured: { accel0to100: 3.71, brake100to0: 23.2 },
+    downforceCoefficient: 1.0,
 
     bodyColor: 0xc8341e,
     accentColor: 0x1b1b1f,
@@ -88,13 +92,13 @@ export const VEHICLES: VehicleSpec[] = [
     suspensionRelaxation: 3.8,
     maxSuspensionTravel: 0.25,
     maxSuspensionForce: 60000,
-    frictionSlipFront: 2.7,
-    frictionSlipRear: 2.6,
+    frictionSlipFront: 2.5,
+    frictionSlipRear: 2.4,
     sideFrictionStiffnessRear: 1.0,
     handbrakeSideFrictionStiffnessRear: 0.35,
     handbrakeFrictionSlipRear: 1.0,
 
-    maxTorque: 360,
+    maxTorque: 315,
     idleRpm: 950,
     redlineRpm: 7800,
     gearRatios: [3.3, 2.2, 1.6, 1.25, 1.0, 0.84],
@@ -103,13 +107,15 @@ export const VEHICLES: VehicleSpec[] = [
     torqueCurveLow: 0.6,
     peakTorqueRpm: 5600,
 
-    maxSteerAngle: 0.52,
-    highSpeedSteerFactor: 0.4,
+    maxSteerAngle: 0.58,
+    highSpeedSteerFactor: 0.5,
     maxBrakeForce: 42,
     handbrakeForce: 55,
 
-    topSpeedKmh: 245,
-    downforceCoefficient: 1.6,
+    topSpeedKmh: 232,
+    aiMaxLateral: 32,
+    measured: { accel0to100: 4.88, brake100to0: 23.5 },
+    downforceCoefficient: 1.5,
 
     bodyColor: 0x2a6fd6,
     accentColor: 0xe8e8ea,

@@ -5,8 +5,9 @@ const fmtTime = (t: number): string => {
   const s = t - m * 60;
   return `${m}:${s.toFixed(2).padStart(5, '0')}`;
 };
+const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
-/** Оверлей заезда: отсчёт, круг, время, отставание от эталона соперника, итог. */
+/** Оверлей заезда: отсчёт, место, круг, время, таблица позиций, итог. */
 export class RaceHud {
   private readonly root: HTMLDivElement;
   private readonly big: HTMLDivElement;
@@ -32,7 +33,10 @@ export class RaceHud {
     this.big.textContent = text;
   }
 
-  update(race: RaceSession, targetTime: number | null, rivalLabel: string | null): void {
+  /**
+   * @param names имена участников в порядке RaceSession: игрок(и), затем соперники.
+   */
+  update(race: RaceSession, names: string[]): void {
     this.root.style.display = 'block';
     const r = race.racers[0];
     if (race.phase === 'countdown') {
@@ -44,16 +48,19 @@ export class RaceHud {
     }
 
     const lapShown = Math.min(r.lap + 1, race.laps);
-    const lines = [
-      `<b>Круг ${lapShown}/${race.laps}</b> · ${fmtTime(race.elapsed)}`,
-    ];
+    const lines = [`<b>Круг ${lapShown}/${race.laps}</b> · ${fmtTime(race.elapsed)}`];
     if (r.lapTimes.length) lines.push(`последний круг ${r.lapTimes[r.lapTimes.length - 1].toFixed(2)} с`);
-    if (targetTime !== null) {
-      lines.push(`${rivalLabel ?? 'Соперник'}: ${targetTime.toFixed(1)} с`);
-      if (race.phase !== 'countdown' && r.started) {
-        const d = race.deltaToTarget(0, targetTime);
-        const cls = d <= 0 ? 'ahead' : 'behind';
-        lines.push(`<span class="${cls}">${d <= 0 ? '−' : '+'}${Math.abs(d).toFixed(1)} с</span>`);
+
+    if (race.racers.length > 1) {
+      const order = race.order();
+      lines.push(`<span class="race-place">${order.indexOf(0) + 1}<small>/${order.length}</small></span>`);
+      // Таблица позиций: отставание по дистанции в метрах от лидера неинформативно — показываем круги/прогресс
+      const leader = race.racers[order[0]].totalProgress;
+      for (const idx of order) {
+        const gap = leader - race.racers[idx].totalProgress;
+        const me = idx === 0;
+        const gapText = idx === order[0] ? '' : gap >= 1 ? ` +${Math.floor(gap)} кр.` : ` −${Math.round(gap * 100)}%`;
+        lines.push(`<span class="${me ? 'me' : ''}">${order.indexOf(idx) + 1}. ${esc(names[idx] ?? '?')}${gapText}</span>`);
       }
     }
     this.info.innerHTML = lines.join('<br>');

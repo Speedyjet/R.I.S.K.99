@@ -1,5 +1,4 @@
 import type { CareerManager, DuelOutcome, DuelSetup } from './CareerManager';
-import { DUEL_LAPS } from './CareerManager';
 import { runDialog, type DialogView, type InkVars } from '../story/DialogRunner';
 import type { Game, SessionResult } from '../core/Game';
 
@@ -9,6 +8,8 @@ export interface DuelReport {
   setup?: DuelSetup;
   race?: SessionResult;
   outcome?: DuelOutcome;
+  /** Время соперника (финишное или расчётное); null — сход. */
+  rivalTime?: number | null;
 }
 
 /** Значения CareerState, которые видит Ink (вход истории). */
@@ -26,7 +27,6 @@ function careerInputs(career: CareerManager, rivalId: string, stakeUid: string):
     respect: rs.respect,
     wins_vs: rs.duelsWonByPlayer,
     losses_vs: rs.duelsLostByPlayer,
-    target_time: career.duelTargetTime(rivalId),
   };
 }
 
@@ -51,9 +51,6 @@ export async function playDuel(
     knot: rival.inkKnot,
     inputs: careerInputs(career, rivalId, stakeUid),
     outputs: ['duel_accepted', 'side_bet', 'respect_delta'],
-    externals: {
-      duel_target_time: (delta) => career.duelTargetTime(rivalId, DUEL_LAPS, Number(delta)),
-    },
   });
   career.adjustRespect(rivalId, Number(pre.respect_delta ?? 0));
   if (pre.duel_accepted !== true) {
@@ -66,15 +63,17 @@ export async function playDuel(
   const setup = prep.setup;
   const stake = career.getOwnedCar(stakeUid)!;
 
+  const rivalLabel = `${rival.name} «${rival.nickname}»`;
   const race = await game.startSession({
     kind: 'race',
     cars: [{ spec: setup.stakeSpec, health: stake.health }],
     laps: setup.laps,
-    targetTime: setup.targetTime,
-    rivalLabel: `${rival.name} «${rival.nickname}»`,
+    opponents: [{ name: rivalLabel, spec: setup.prizeSpec, skill: setup.rivalSkill }],
   });
 
-  const won = race.completed && race.time !== null && race.time < setup.targetTime;
+  // Победа — финишировал раньше соперника (его время могло быть расчётным, если он ещё ехал).
+  const rivalTime = race.field.find((f) => f.driver === rivalLabel)?.time ?? null;
+  const won = race.completed && race.time !== null && (rivalTime === null || race.time < rivalTime);
   const outcome = career.resolveDuel(setup, won, race.healths[0] ?? stake.health);
 
   const post = await runDialog(dialog, {
@@ -89,7 +88,7 @@ export async function playDuel(
     outputs: ['respect_delta'],
   });
   career.adjustRespect(rivalId, Number(post.respect_delta ?? 0));
-  return { accepted: true, setup, race, outcome };
+  return { accepted: true, setup, race, outcome, rivalTime };
 }
 
 /** После дуэли ставка уже могла уйти сопернику — передаём только общие значения. */

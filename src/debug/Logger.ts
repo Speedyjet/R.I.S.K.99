@@ -42,7 +42,7 @@ class GameLogger {
     window.addEventListener('unhandledrejection', (e) => this.push('error', 'unhandledrejection', { reason: String(e.reason), stack: (e.reason as Error | undefined)?.stack }));
     window.addEventListener('pagehide', () => this.flush(true));
     setInterval(() => this.flush(false), FLUSH_MS);
-    this.push('event', 'session.start', { userAgent: navigator.userAgent, screen: `${screen.width}x${screen.height}@${devicePixelRatio}` });
+    this.push('event', 'log.start', { userAgent: navigator.userAgent, screen: `${screen.width}x${screen.height}@${devicePixelRatio}` });
   }
 
   /** Событие игры (структурные данные). */

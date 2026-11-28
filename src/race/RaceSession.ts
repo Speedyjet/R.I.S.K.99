@@ -104,10 +104,31 @@ export class RaceSession {
     if (this.racers.every((r) => r.finished)) this.phase = 'finished';
   }
 
-  /** Отставание (+) / опережение (−) от эталонного темпа, с. */
-  deltaToTarget(racer: number, targetTime: number): number {
+  /** Индексы участников по текущим местам: финишировавшие по времени, затем по пройденной дистанции. */
+  order(): number[] {
+    return this.racers
+      .map((r, i) => ({ r, i }))
+      .sort((a, b) => {
+        if (a.r.finished && b.r.finished) return a.r.finishTime! - b.r.finishTime!;
+        if (a.r.finished !== b.r.finished) return a.r.finished ? -1 : 1;
+        return b.r.totalProgress - a.r.totalProgress;
+      })
+      .map((x) => x.i);
+  }
+
+  /** Место участника (1 = первый). */
+  placeOf(racer: number): number {
+    return this.order().indexOf(racer) + 1;
+  }
+
+  /**
+   * Время участника: финишное или расчётное по его среднему темпу
+   * (когда игрок уже финишировал, а соперник ещё на трассе).
+   */
+  projectedTime(racer: number): number | null {
     const r = this.racers[racer];
-    const expected = targetTime * (r.totalProgress / this.laps);
-    return this.elapsed - expected;
+    if (r.finished) return r.finishTime;
+    if (r.totalProgress < 0.05 || this.elapsed <= 0) return null;
+    return Math.round((this.elapsed * this.laps / r.totalProgress) * 100) / 100;
   }
 }

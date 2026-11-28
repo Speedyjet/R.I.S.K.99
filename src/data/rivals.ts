@@ -1,7 +1,7 @@
 /**
  * Соперники режима «Ключ на капот». Имена и прозвища вымышленные.
- * Пока у соперников нет ИИ (появится на Этапе 3), дуэль идёт против эталонного времени:
- * targetLapTime × laps, с поправкой на настроение соперника (см. CareerManager.duelTargetTime).
+ * Соперник едет по трассе сам (AIDriver) на своей машине. Уровень растёт от злости
+ * и от каждой победы игрока над ним (см. CareerManager.duelRivalSkill).
  */
 export interface RivalSpec {
   id: string;
@@ -11,8 +11,8 @@ export interface RivalSpec {
   startingCarId: string;
   /** Прочность машины соперника, которую ты получишь при победе (%). */
   startingCarHealth: number;
-  /** Эталонное время круга на полигоне (с) при нейтральном настроении. */
-  targetLapTime: number;
+  /** Базовый уровень 0..1 при нейтральном отношении (доля предела сцепления машины). */
+  skill: number;
   /** Имя knot-а в ink-истории для диалога перед дуэлью. */
   inkKnot: string;
 }
@@ -24,7 +24,7 @@ export const RIVALS: RivalSpec[] = [
     nickname: 'Сварка',
     startingCarId: 'tsurugi-hayate-gt4',
     startingCarHealth: 88,
-    targetLapTime: 25, // калибровка: игрок прошёл 2 круга за 50.02 с
+    skill: 0.5, // ≈ 53–55 с за 2 круга — на уровне игрока (≈ 54.5 с)
     inkKnot: 'dana',
   },
 ];

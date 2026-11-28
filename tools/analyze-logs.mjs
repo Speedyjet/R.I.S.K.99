@@ -45,7 +45,7 @@ for (const file of chosen) {
   let cur = null;
   const sessions = [];
   for (const e of entries) {
-    if (e.type === 'session.start') { cur = { start: e, impacts: [], tele: [], resets: 0, end: null }; sessions.push(cur); }
+    if (e.type === 'session.start' && e.data?.cars) { cur = { start: e, impacts: [], tele: [], resets: 0, end: null }; sessions.push(cur); }
     else if (!cur) continue;
     else if (e.type === 'impact') cur.impacts.push(e);
     else if (e.kind === 'telemetry') cur.tele.push(e);
