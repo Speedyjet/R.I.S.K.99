@@ -91,6 +91,20 @@ export class CarModel {
     }
   }
 
+  /** Полупрозрачность «призрака» (после финиша). */
+  setGhost(on: boolean): void {
+    this.root.traverse((o) => {
+      if (o instanceof THREE.Mesh) {
+        for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+          m.transparent = on;
+          m.opacity = on ? 0.35 : 1;
+          m.depthWrite = !on;
+        }
+        o.castShadow = !on;
+      }
+    });
+  }
+
   /** Убрать модель со сцены и освободить GPU-ресурсы. */
   dispose(): void {
     this.root.removeFromParent();

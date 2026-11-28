@@ -122,6 +122,7 @@ export class Game {
   private session: ActiveSession | null = null;
   private idleAngle = 0;
   private telemetryTimer = 0;
+  private aiTelemetryToggle = false;
   private readonly tmpPos = new THREE.Vector3();
   private readonly tmpRot = new THREE.Quaternion();
 
@@ -246,6 +247,23 @@ export class Game {
     s.resolve(result);
   }
 
+  /** С кем столкнулась машина: ближайшая машина в пределах 5.5 м, иначе борт. */
+  private impactPartner(car: Car, s: ActiveSession): string {
+    let best = 5.5;
+    let who = 'борт';
+    s.cars.forEach((c, i) => {
+      if (c === car) return;
+      const d = c.currPos.distanceTo(car.currPos);
+      if (d < best) { best = d; who = i === 0 ? 'P1' : 'P2'; }
+    });
+    for (const a of s.ai) {
+      if (a.car === car) continue;
+      const d = a.car.currPos.distanceTo(car.currPos);
+      if (d < best) { best = d; who = a.racerName ?? `трафик ${a.car.spec.model}`; }
+    }
+    return who;
+  }
+
   /** Соперник-гонщик на месте стартовой решётки. */
   private spawnRacer(o: SessionOpponent, slot: number): AICar {
     const spawn = this.track.spawns[slot];
@@ -352,7 +370,7 @@ export class Game {
       if (car.damage.lastImpactStrength > 0) {
         this.input.rumble(i as PlayerIndex, car.damage.lastImpactStrength, 180);
         logger.event('impact', {
-          player: i, dv: round1(car.damage.lastImpactDv), damage: round1(car.damage.lastImpactDamage),
+          player: i, with: this.impactPartner(car, s), dv: round1(car.damage.lastImpactDv), damage: round1(car.damage.lastImpactDamage),
           health: round1(car.damage.health), speedKmh: Math.round(Math.abs(car.speedMs) * 3.6),
           x: round1(car.currPos.x), z: round1(car.currPos.z), progress: round3(this.track.progressAt(car.currPos)),
           wrecked: car.damage.wrecked,
@@ -362,6 +380,19 @@ export class Game {
     this.telemetryTimer += dt;
     if (this.telemetryTimer >= 0.5) {
       this.telemetryTimer = 0;
+      this.aiTelemetryToggle = !this.aiTelemetryToggle;
+      if (this.aiTelemetryToggle && s.race) {
+        // соперники — раз в секунду (для разбора стычек и темпа)
+        s.ai.forEach((a, k) => {
+          if (!a.racerName) return;
+          const r = s.race!.racers[s.cars.length + s.ai.slice(0, k).filter((x) => x.racerName).length];
+          logger.telemetry('rival', {
+            name: a.racerName, v: Math.round(a.car.speedMs * 3.6), hp: Math.round(a.car.damage.health),
+            x: round1(a.car.currPos.x), z: round1(a.car.currPos.z), progress: round3(this.track.progressAt(a.car.currPos)),
+            lap: r?.lap ?? null, draft: round2(a.car.draft),
+          });
+        });
+      }
       s.cars.forEach((car, i) => {
         const r = s.race?.racers[i];
         logger.telemetry('car', {
@@ -382,8 +413,10 @@ export class Game {
         const field = this.buildField(s);
         s.result = { completed: true, time: r.finishTime, lapTimes: [...r.lapTimes], healths: s.cars.map((c) => c.damage.health), field };
         s.endTimer = 3;
+        // После финиша — «призрак» на автопилоте: соперники проходят сквозь, урона нет.
+        s.cars[0].setGhost(true);
+        s.models[0].setGhost(true);
         s.coolDown = new AIDriver(s.cars[0], this.track, { laneOffset: 0, cruiseKmh: 90, direction: 1, maxLateralAccel: 8 });
-        s.coolDown.setOthers([...s.cars, ...s.ai.map((a) => a.car)]);
         const place = field.length > 1 ? [...field].sort((a, b) => (a.time ?? Infinity) - (b.time ?? Infinity)).findIndex((f) => f.driver === 'player') + 1 : 0;
         this.raceHud.message(`ФИНИШ ${r.finishTime!.toFixed(2)} с${place ? ` — ${place}-е место` : ''}`);
       } else if (s.cars[0].damage.wrecked) {

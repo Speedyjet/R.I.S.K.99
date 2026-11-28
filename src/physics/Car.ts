@@ -24,6 +24,14 @@ const STEER_SIGN = -1;
 
 /** Ограничитель угла руля по сцеплению (см. preStep): запас на угол увода шин, рад. */
 const STEER_SLIP_MARGIN = 0.05;
+/**
+ * Группы столкновений Rapier: (членство << 16) | фильтр. Дорога и борта — по умолчанию (все биты).
+ * Машины — член бита 1, сталкиваются со всем; «призрак» — член бита 2 и видит только бит 0,
+ * которого у машин нет, поэтому машины проходят сквозь него, а дорога и борта — нет.
+ */
+const GROUPS_CAR = (0x0002 << 16) | 0xffff;
+const GROUPS_GHOST = (0x0004 << 16) | 0x0001;
+
 /** Максимальное снижение сопротивления воздуха в слипстриме (вплотную за машиной). */
 const DRAFT_MAX = 0.4;
 /** Скорость нарастания / возврата руля (долей полного угла в секунду). */
@@ -41,6 +49,9 @@ const LOCAL_FWD = new THREE.Vector3(1, 0, 0);
 
 export class Car {
   readonly body: RAPIER.RigidBody;
+  private readonly chassisCollider: RAPIER.Collider;
+  /** «Призрак» (после финиша): сталкивается только с дорогой и бортами, машины проходят сквозь. */
+  ghost = false;
   readonly controller: RAPIER.DynamicRayCastVehicleController;
   readonly damage = new DamageModel();
 
@@ -115,7 +126,7 @@ export class Car {
       .setMassProperties(m, { x: comX, y: -spec.centerOfMassDrop, z: 0 }, inertia, { x: 0, y: 0, z: 0, w: 1 })
       .setFriction(0.2)
       .setRestitution(0.1);
-    world.createCollider(colDesc, this.body);
+    this.chassisCollider = world.createCollider(colDesc.setCollisionGroups(GROUPS_CAR), this.body);
 
     this.controller = world.createVehicleController(this.body);
     const dir = { x: 0, y: -1, z: 0 };
@@ -334,6 +345,11 @@ export class Car {
   getInterpolated(alpha: number, outPos: THREE.Vector3, outRot: THREE.Quaternion): void {
     outPos.lerpVectors(this.prevPos, this.currPos, alpha);
     outRot.slerpQuaternions(this.prevRot, this.currRot, alpha);
+  }
+
+  setGhost(on: boolean): void {
+    this.ghost = on;
+    this.chassisCollider.setCollisionGroups(on ? GROUPS_GHOST : GROUPS_CAR);
   }
 
   /** Удалить машину из мира (контроллер + тело вместе с коллайдером). */

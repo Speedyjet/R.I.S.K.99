@@ -88,7 +88,7 @@ for (const file of chosen) {
       console.log(`     удары: ${s.impacts.length}, урон суммарно ${total.toFixed(1)}%`);
       for (const e of [...s.impacts].sort((a, b) => b.data.damage - a.data.damage).slice(0, 5)) {
         const i = e.data;
-        console.log(`       ${fmt(e.t)} −${i.damage}% (Δv ${i.dv} м/с на ${i.speedKmh} км/ч) прогресс ${i.progress} (${i.x}, ${i.z}) → ${i.health}%${i.wrecked ? ' РАЗБИТА' : ''}`);
+        console.log(`       ${fmt(e.t)} −${i.damage}% (Δv ${i.dv} м/с на ${i.speedKmh} км/ч)${i.with ? ` с: ${i.with}` : ''} прогресс ${i.progress} (${i.x}, ${i.z}) → ${i.health}%${i.wrecked ? ' РАЗБИТА' : ''}`);
       }
       // где на трассе бьются чаще: 10 секторов круга
       const sectors = new Array(10).fill(0);
