@@ -15,6 +15,8 @@ const STRAIGHT = 300;
 const RADIUS = 80;
 const ROAD_HALF_WIDTH = 9;
 const WALL_HEIGHT = 1.2;
+/** Высота коллайдера борта: невидимая стенка выше бетонного блока, чтобы на ~200 км/ч не перелетать. */
+const WALL_COLLIDER_HEIGHT = 4;
 const WALL_THICK = 0.6;
 const START_LINE_X = -120;
 const WALL_ROUND = 0.25;
@@ -186,11 +188,11 @@ export class TestTrack {
       for (const side of [-1, 1]) {
         const wc = mid.clone().addScaledVector(segNormal, side * (ROAD_HALF_WIDTH + WALL_THICK / 2 + 0.3));
         world.createCollider(
-          RAPIER.ColliderDesc.roundCuboid(len / 2 - WALL_ROUND, WALL_HEIGHT / 2 - WALL_ROUND, WALL_THICK / 2 - WALL_ROUND, WALL_ROUND)
-            .setTranslation(wc.x, WALL_HEIGHT / 2, wc.z)
+          RAPIER.ColliderDesc.roundCuboid(len / 2 - WALL_ROUND, WALL_COLLIDER_HEIGHT / 2 - WALL_ROUND, WALL_THICK / 2 - WALL_ROUND, WALL_ROUND)
+            .setTranslation(wc.x, WALL_COLLIDER_HEIGHT / 2, wc.z)
             .setRotation({ x: q.x, y: q.y, z: q.z, w: q.w })
             .setFriction(0.1)
-            .setRestitution(0.2),
+            .setRestitution(0), // без отскока: машина скользит вдоль борта, а не отлетает
         );
         const mesh = new THREE.Mesh(wallGeo, i % 2 === 0 ? wallMatA : wallMatB);
         mesh.scale.set(visLen, WALL_HEIGHT, WALL_THICK);

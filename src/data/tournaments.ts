@@ -30,8 +30,10 @@ export interface TournamentSpec {
 export const POINTS_BY_PLACE = [10, 6, 4, 3];
 
 /**
- * Калибровка уровней (симуляция, 2 круга со старта с места; игрок ≈ 54.5 с на Hayate):
- * Ринат Vigil 0.625 ≈ 51.3 с, Марта Hayate 0.4 ≈ 54.2 с, Ким Hayate 0.23 ≈ 57.5 с.
+ * Калибровка уровней (симуляция, 2 круга со старта с места). После ограничителя руля
+ * игрок едет ≈ 49.3 с на Vigil (журнал 28.11, вечер):
+ * Ринат Vigil 0.8 ≈ 49.7 с (выше — Vigil у предела, в плотной группе срывается),
+ * Марта Hayate 0.75 ≈ 50.2 с, Ким Hayate 0.5 ≈ 52.8 с.
  */
 export const TOURNAMENTS: TournamentSpec[] = [
   {
@@ -43,9 +45,9 @@ export const TOURNAMENTS: TournamentSpec[] = [
     stagePrizes: [4000, 2000, 1000],
     overallPrizes: [5000, 2500, 1000],
     field: [
-      { name: 'Ринат «Фура» Галеев', carId: 'halvorsen-vigil-rs', skill: 0.625 },
-      { name: 'Марта Лисс', carId: 'tsurugi-hayate-gt4', skill: 0.4 },
-      { name: 'Ким «Тихий» Оу', carId: 'tsurugi-hayate-gt4', skill: 0.23 },
+      { name: 'Ринат «Фура» Галеев', carId: 'halvorsen-vigil-rs', skill: 0.8 },
+      { name: 'Марта Лисс', carId: 'tsurugi-hayate-gt4', skill: 0.75 },
+      { name: 'Ким «Тихий» Оу', carId: 'tsurugi-hayate-gt4', skill: 0.5 },
     ],
   },
 ];

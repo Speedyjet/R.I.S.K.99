@@ -24,7 +24,7 @@ export const RIVALS: RivalSpec[] = [
     nickname: 'Сварка',
     startingCarId: 'tsurugi-hayate-gt4',
     startingCarHealth: 88,
-    skill: 0.4, // ≈ 53.6 с на Vigil, ≈ 54.1 с на Hayate — на уровне игрока (≈ 54.5 с)
+    skill: 0.7, // ≈ 50.6 с на любой из машин; игрок ≈ 49.3 с на Vigil — злить её рискованно
     inkKnot: 'dana',
   },
 ];

@@ -2,6 +2,8 @@
  * Простая модель повреждений.
  * Удар детектируется по резкому изменению скорости шасси за один физический шаг
  * (обычный разгон/торможение даёт ~0.1 м/с за шаг 1/120, столкновение — метры в секунду).
+ * Урон за удар = (Δv − 4)·2.8 %, но не больше 55% (касательный о борт на 160 км/ч ≈ 30%,
+ * лобовой ≈ 55%): машину разбивают несколько ударов, а не один.
  *
  * Эффекты (h = health / 100):
  *   мощность       = 0.2 + 0.8·h      (50% → 60% мощности, 20% → 36%)
@@ -21,9 +23,11 @@ export class DamageModel {
   lastImpactDamage = 0;
 
   /** Порог |Δv| (м/с за шаг), ниже которого удар не считается. */
-  private readonly threshold = 3.0;
+  private readonly threshold = 4.0;
   /** Сколько % здоровья снимается за каждый м/с сверх порога. */
-  private readonly damagePerMs = 3.5;
+  private readonly damagePerMs = 2.8;
+  /** Максимум урона за один удар (%): даже лобовой не убивает сразу — разбить можно двумя-тремя. */
+  private readonly maxPerImpact = 55;
 
   /**
    * @param dvHorizontal горизонтальная составляющая Δv за шаг (м/с)
@@ -35,7 +39,7 @@ export class DamageModel {
     const effective = dvHorizontal + dvVertical * 0.3;
     if (effective < this.threshold || this.cooldown > 0 || this.wrecked) return 0;
 
-    const dmg = (effective - this.threshold) * this.damagePerMs;
+    const dmg = Math.min(this.maxPerImpact, (effective - this.threshold) * this.damagePerMs);
     this.lastImpactDv = effective;
     this.lastImpactDamage = Math.min(dmg, this.health);
     this.health = Math.max(0, this.health - dmg);
