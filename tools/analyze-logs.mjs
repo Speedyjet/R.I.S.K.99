@@ -71,6 +71,16 @@ for (const file of chosen) {
       const vs = p0.map((e) => Math.abs(e.data.v));
       const air = p0.filter((e) => e.data.wheels < 4).length;
       console.log(`     скорость: макс ${Math.max(...vs)} км/ч, средняя ${(vs.reduce((a, b) => a + b, 0) / vs.length).toFixed(0)} км/ч · не все колёса на земле ${((air / p0.length) * 100).toFixed(0)}% времени · сбросов R: ${s.resets}`);
+      const inCorner = (d) => (d.progress > 0.25 && d.progress < 0.5) || (d.progress > 0.75 && d.progress < 1);
+      const withInput = p0.filter((e) => e.data.thr !== undefined && e.data.lap !== null && e.data.lap >= 0);
+      if (withInput.length) {
+        const avg = (arr, f) => (arr.length ? arr.reduce((a, e) => a + f(e.data), 0) / arr.length : 0);
+        const c = withInput.filter((e) => inCorner(e.data)), st = withInput.filter((e) => !inCorner(e.data));
+        const pct = (arr, f) => (arr.length ? Math.round((arr.filter((e) => f(e.data)).length / arr.length) * 100) : 0);
+        console.log(`     повороты: скорость ${avg(c, (d) => d.v).toFixed(0)} км/ч, газ ${Math.round(avg(c, (d) => d.thr) * 100)}%, тормоз ${pct(c, (d) => d.brk > 0)}% времени, ручник ${pct(c, (d) => d.hb)}% · прямые: газ ${Math.round(avg(st, (d) => d.thr) * 100)}%, тормоз ${pct(st, (d) => d.brk > 0)}%`);
+        const fps = withInput.map((e) => e.data.fps).filter((x) => x > 0);
+        if (fps.length) console.log(`     FPS: мин ${Math.min(...fps)}, средний ${Math.round(fps.reduce((a, b) => a + b, 0) / fps.length)}`);
+      }
     }
     if (s.impacts.length) {
       const total = s.impacts.reduce((a, e) => a + e.data.damage, 0);
@@ -124,6 +134,8 @@ for (const file of chosen) {
     }
   }
 
+  const hitches = entries.filter((e) => e.type === 'perf.hitch');
+  if (hitches.length) console.log(`\n▸ Подвисания кадра ≥ 200 мс: ${hitches.length} (худшее ${Math.max(...hitches.map((e) => e.data.frameMs))} мс; в заезде: ${hitches.filter((e) => e.data.inSession).length})`);
   const respawns = entries.filter((e) => e.type === 'traffic.respawn');
   if (respawns.length) console.log(`\n▸ Трафик переставлен: ${respawns.length} раз (${respawns.filter((e) => e.data.wrecked).length} — разбит)`);
 }

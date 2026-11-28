@@ -83,6 +83,10 @@ interface ActiveSession {
   race: RaceSession | null;
   ai: AICar[];
   resolve: (r: SessionResult) => void;
+  /** Последние команды игроков — для телеметрии. */
+  lastControls: CarControls[];
+  /** Автопилот машины P1 после финиша (чтобы не стоять поперёк трассы). */
+  coolDown: AIDriver | null;
   /** Обратный отсчёт до закрытия после финиша/поломки (с). */
   endTimer: number | null;
   result: SessionResult | null;
@@ -90,6 +94,7 @@ interface ActiveSession {
 
 const round1 = (v: number): number => Math.round(v * 10) / 10;
 const round3 = (v: number): number => Math.round(v * 1000) / 1000;
+const round2 = (v: number): number => Math.round(v * 100) / 100;
 const IDLE_CONTROLS: CarControls = { throttle: 0, brake: 0, steer: 0, handbrake: true };
 const HELP_FREE = 'R/Y — на колёса · Space — ручник · M — звук · F5 — ремонт · Esc — в гараж';
 const HELP_DUEL = 'R/Y — на колёса · Space — ручник · M — звук';
@@ -174,7 +179,10 @@ export class Game {
       const ai = [...racers, ...this.spawnTraffic(cfg.traffic ?? 0)];
       const everyone = [...cars, ...ai.map((a) => a.car)];
       for (const a of ai) a.driver.setOthers(everyone);
-      this.session = { cfg, cars, models, engines, race, ai, resolve, endTimer: null, result: null };
+      this.session = {
+        cfg, cars, models, engines, race, ai, resolve, endTimer: null, result: null,
+        lastControls: cars.map(() => IDLE_CONTROLS), coolDown: null,
+      };
       this.split.setSinglePlayer();
       if (cfg.twoPlayers && cars.length >= 2) this.split.toggleTwoPlayer();
       this.hud.setCars(cars);
@@ -302,7 +310,9 @@ export class Game {
     const finished = s.endTimer !== null;
     for (let i = 0; i < s.cars.length; i++) {
       const controlled = (i === 0 || splitActive) && !frozen && !finished;
-      const c = controlled ? this.input.getControls(i as PlayerIndex, splitActive) : IDLE_CONTROLS;
+      let c = controlled ? this.input.getControls(i as PlayerIndex, splitActive) : IDLE_CONTROLS;
+      if (i === 0 && s.coolDown) c = s.coolDown.computeControls(dt); // после финиша — автопилот
+      s.lastControls[i] = c;
       s.cars[i].preStep(c, dt);
     }
     for (const a of s.ai) a.car.preStep(frozen ? IDLE_CONTROLS : a.driver.computeControls(dt), dt);
@@ -336,6 +346,8 @@ export class Game {
         const r = s.race?.racers[i];
         logger.telemetry('car', {
           player: i, v: Math.round(car.speedMs * 3.6), rpm: Math.round(car.rpm), gear: car.gear, hp: Math.round(car.damage.health),
+          thr: round2(s.lastControls[i]?.throttle ?? 0), brk: round2(s.lastControls[i]?.brake ?? 0),
+          st: round2(s.lastControls[i]?.steer ?? 0), hb: s.lastControls[i]?.handbrake ? 1 : 0, fps: this.loop.fps,
           x: round1(car.currPos.x), y: round1(car.currPos.y), z: round1(car.currPos.z),
           progress: round3(this.track.progressAt(car.currPos)), lap: r?.lap ?? null, wheels: car.wheelsInContact,
         });
@@ -349,6 +361,8 @@ export class Game {
         const field = this.buildField(s);
         s.result = { completed: true, time: r.finishTime, lapTimes: [...r.lapTimes], healths: s.cars.map((c) => c.damage.health), field };
         s.endTimer = 3;
+        s.coolDown = new AIDriver(s.cars[0], this.track, { laneOffset: 0, cruiseKmh: 90, direction: 1, maxLateralAccel: 8 });
+        s.coolDown.setOthers([...s.cars, ...s.ai.map((a) => a.car)]);
         const place = field.length > 1 ? [...field].sort((a, b) => (a.time ?? Infinity) - (b.time ?? Infinity)).findIndex((f) => f.driver === 'player') + 1 : 0;
         this.raceHud.message(`ФИНИШ ${r.finishTime!.toFixed(2)} с${place ? ` — ${place}-е место` : ''}`);
       } else if (s.cars[0].damage.wrecked) {
@@ -364,6 +378,7 @@ export class Game {
   }
 
   private render(dt: number, alpha: number): void {
+    if (dt >= 0.2) logger.event('perf.hitch', { frameMs: Math.round(dt * 1000), fps: this.loop.fps, inSession: this.session !== null });
     this.input.pollGamepads();
     const actions = this.input.consumeActions();
     if (actions.toggleMute) this.audio.toggleMute();
