@@ -82,7 +82,7 @@ export class Hud {
       root.innerHTML = `
         <div class="name">P${i + 1} · ${car.spec.brand} ${car.spec.model} (${car.spec.drivetrain})</div>
         <div><span class="speed" data-f="speed">0</span> <small>км/ч</small></div>
-        <div class="row"><span>Передача: <b data-f="gear">1</b></span><span data-f="rpm">0 об/мин</span></div>
+        <div class="row"><span>Передача <b data-f="gear">1</b> ·</span><span data-f="rpm">0 об/мин</span></div>
         <div class="hud-bar rpm"><div data-f="rpmBar"></div></div>
         <div class="row"><span>Корпус</span><span data-f="hp">100%</span></div>
         <div class="hud-bar hp"><div data-f="hpBar"></div></div>

@@ -24,6 +24,7 @@ async function bootstrap(): Promise<void> {
         kind: 'free',
         cars: VEHICLES.slice(0, 2).map((spec) => ({ spec, health: 100 })),
         twoPlayers: players === 2,
+        traffic: 8,
       });
     },
   });

@@ -62,8 +62,10 @@ export class CarModel {
     // Боковые полосы-акценты
     for (const z of [-hz - 0.005, hz + 0.005]) add(new THREE.BoxGeometry(hx * 1.7, 0.08, 0.02), accentMat, -0.05, 0, z);
     // Антикрыло на стойках
-    add(new THREE.BoxGeometry(0.35, 0.05, hz * 1.9), accentMat, -hx + 0.2, hy * 1.6, 0);
-    for (const z of [-hz * 0.6, hz * 0.6]) add(new THREE.BoxGeometry(0.08, 0.35, 0.05), accentMat, -hx + 0.25, hy * 1.2, z);
+    if (s.spoiler !== false) {
+      add(new THREE.BoxGeometry(0.35, 0.05, hz * 1.9), accentMat, -hx + 0.2, hy * 1.6, 0);
+      for (const z of [-hz * 0.6, hz * 0.6]) add(new THREE.BoxGeometry(0.08, 0.35, 0.05), accentMat, -hx + 0.25, hy * 1.2, z);
+    }
     // Фары и фонари
     for (const z of [-hz * 0.65, hz * 0.65]) {
       add(new THREE.BoxGeometry(0.05, 0.1, 0.35), lightMat, hx + 0.01, -hy * 0.05, z);

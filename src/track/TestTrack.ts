@@ -101,6 +101,37 @@ export class TestTrack {
     return rel - Math.floor(rel);
   }
 
+  /**
+   * Точка осевой на прогрессе progress (0..1 от старта, любые значения — по модулю)
+   * со смещением offset вправо по ходу движения (м). Для ИИ: полосы и упреждение.
+   */
+  sampleAt(progress: number, offset = 0, out?: { position: THREE.Vector3; tangent: THREE.Vector3 }): { position: THREE.Vector3; tangent: THREE.Vector3 } {
+    const res = out ?? { position: new THREE.Vector3(), tangent: new THREE.Vector3() };
+    const pts = this.centerline;
+    const n = pts.length;
+    let sPos = (this.startS + progress * this.length) % this.length;
+    if (sPos < 0) sPos += this.length;
+    let i = n - 1;
+    for (let k = 1; k < n; k++) {
+      if (this.cumulative[k] > sPos) { i = k - 1; break; }
+    }
+    const a = pts[i];
+    const b = pts[(i + 1) % n];
+    const segLen = a.distanceTo(b);
+    const t = segLen > 0 ? (sPos - this.cumulative[i]) / segLen : 0;
+    res.tangent.subVectors(b, a).normalize();
+    res.position.lerpVectors(a, b, t);
+    // вправо от направления движения: (−tz, 0, tx)
+    res.position.x += -res.tangent.z * offset;
+    res.position.z += res.tangent.x * offset;
+    return res;
+  }
+
+  /** Половина ширины дороги (м) — для полос ИИ. */
+  get roadHalfWidth(): number {
+    return ROAD_HALF_WIDTH;
+  }
+
   private buildGround(world: RAPIER.World): void {
     const size = { x: 420, z: 260 };
     world.createCollider(
@@ -177,7 +208,7 @@ export class TestTrack {
 
   /** Трамплин-клин на нижней прямой (подъём по +X, высота кромки ~2.5 м). */
   private buildRamp(world: RAPIER.World, x: number): void {
-    const hx = 6, hy = 1, hz = 5;
+    const hx = 6, hy = 1, hz = 2.5; // только центр дороги: полосы трафика (±4.5 м) идут мимо
     const angle = THREE.MathUtils.degToRad(12);
     const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), angle);
     // Подбираем высоту так, чтобы нижняя кромка верхней грани лежала на уровне земли.

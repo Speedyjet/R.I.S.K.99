@@ -74,6 +74,7 @@ function makeUid(): string {
 }
 
 const roundTo10 = (v: number): number => Math.round(v / 10) * 10;
+const fmt = (v: number): string => '$' + Math.round(v).toLocaleString('ru-RU');
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
 
 /**
@@ -217,7 +218,7 @@ export class CareerManager {
     const spec = this.getSpec(specId);
     if (this._state.bankrupt) return { ok: false, reason: 'Карьера окончена — банкротство' };
     if (this._state.garage.length >= this._state.garageSlots) return { ok: false, reason: 'Гараж заполнен' };
-    if (this._state.money < spec.price) return { ok: false, reason: `Не хватает $${spec.price - this._state.money}` };
+    if (this._state.money < spec.price) return { ok: false, reason: `Не хватает ${fmt(spec.price - this._state.money)}` };
     return { ok: true };
   }
 
@@ -282,7 +283,7 @@ export class CareerManager {
     if (!car) return { ok: false, reason: 'Машины нет в гараже' };
     const cost = this.repairCost(uid);
     if (cost === 0) return { ok: false, reason: 'Ремонт не нужен' };
-    if (this._state.money < cost) return { ok: false, reason: `Не хватает $${cost - this._state.money}` };
+    if (this._state.money < cost) return { ok: false, reason: `Не хватает ${fmt(cost - this._state.money)}` };
     this._state.money -= cost;
     this._state.stats.moneySpentOnRepairs += cost;
     car.health = 100;
@@ -443,7 +444,7 @@ export class CareerManager {
     const spec = this.getSpec(car.specId);
     if (spec.class !== t.carClass) return { ok: false, reason: `Только класс ${t.carClass}` };
     if (car.health <= 0) return { ok: false, reason: 'Машина разбита — сначала ремонт' };
-    if (this._state.money < t.entryFee) return { ok: false, reason: `Взнос $${t.entryFee}` };
+    if (this._state.money < t.entryFee) return { ok: false, reason: `Взнос ${fmt(t.entryFee)}` };
     return { ok: true };
   }
 

@@ -13,6 +13,8 @@ import { Hud } from '../ui/Hud';
 import { RaceHud } from '../ui/RaceHud';
 import { RaceSession } from '../race/RaceSession';
 import type { VehicleSpec } from '../data/VehicleSpec';
+import { AIDriver } from '../ai/AIDriver';
+import { TRAFFIC_VEHICLES } from '../data/traffic';
 
 export interface SessionCar {
   spec: VehicleSpec;
@@ -30,6 +32,15 @@ export interface SessionConfig {
   rivalLabel?: string;
   /** Сразу включить сплит-скрин (нужно ≥ 2 машин). */
   twoPlayers?: boolean;
+  /** Гражданский трафик: число машин (половина — по ходу, половина — навстречу). */
+  traffic?: number;
+}
+
+interface AICar {
+  car: Car;
+  model: CarModel;
+  engine: EngineSource;
+  driver: AIDriver;
 }
 
 export interface SessionResult {
@@ -47,6 +58,7 @@ interface ActiveSession {
   models: CarModel[];
   engines: EngineSource[];
   race: RaceSession | null;
+  ai: AICar[];
   resolve: (r: SessionResult) => void;
   /** Обратный отсчёт до закрытия после финиша/поломки (с). */
   endTimer: number | null;
@@ -129,7 +141,8 @@ export class Game {
         this.chaseCams[i].snap();
       });
       const race = cfg.kind === 'race' ? new RaceSession(this.track, cars.length, cfg.laps ?? 2) : null;
-      this.session = { cfg, cars, models, engines, race, resolve, endTimer: null, result: null };
+      const ai = this.spawnTraffic(cfg.traffic ?? 0);
+      this.session = { cfg, cars, models, engines, race, ai, resolve, endTimer: null, result: null };
       this.split.setSinglePlayer();
       if (cfg.twoPlayers && cars.length >= 2) this.split.toggleTwoPlayer();
       this.hud.setCars(cars);
@@ -152,11 +165,52 @@ export class Game {
     s.cars.forEach((c) => c.dispose(this.physics.world));
     s.models.forEach((m) => m.dispose());
     s.engines.forEach((e) => this.audio.removeSource(e));
+    for (const a of s.ai) {
+      a.car.dispose(this.physics.world);
+      a.model.dispose();
+      this.audio.removeSource(a.engine);
+    }
     this.session = null;
     this.split.setSinglePlayer();
     this.hud.setVisible(false);
     this.raceHud.hide();
     s.resolve(result);
+  }
+
+  /** Трафик равномерно по кругу: чётные — по ходу (правая полоса), нечётные — навстречу. */
+  private spawnTraffic(count: number): AICar[] {
+    const out: AICar[] = [];
+    const lane = this.track.roadHalfWidth * 0.5;
+    for (let i = 0; i < count; i++) {
+      const spec = TRAFFIC_VEHICLES[i % TRAFFIC_VEHICLES.length];
+      const direction: 1 | -1 = i % 2 === 0 ? 1 : -1;
+      const car = new Car(this.physics.world, spec, new THREE.Vector3(0, 5, 0));
+      const driver = new AIDriver(car, this.track, {
+        laneOffset: lane,
+        cruiseKmh: direction === 1 ? 70 : 60,
+        direction,
+        maxLateralAccel: 3.5,
+      });
+      driver.placeAt(0.12 + (0.8 * i) / Math.max(1, count)); // старт игроков (~0.98) свободен
+      const model = new CarModel(car);
+      this.sceneRenderer.scene.add(model.root);
+      out.push({ car, model, engine: this.audio.createEngineSource(), driver });
+    }
+    if (count > 0) console.info(`[Game] трафик: ${count} машин`);
+    return out;
+  }
+
+  /** Переставить сломавшуюся машину трафика туда, где её не видно игрокам (≥ 120 м). */
+  private respawnTraffic(a: AICar, players: Car[]): void {
+    for (let tries = 0; tries < 12; tries++) {
+      const p = Math.random();
+      const pos = this.track.sampleAt(p).position;
+      if (players.every((c) => c.currPos.distanceTo(pos) > 120)) {
+        a.driver.placeAt(p);
+        a.car.damage.repair();
+        return;
+      }
+    }
   }
 
   private toggleSplit(): void {
@@ -178,7 +232,12 @@ export class Game {
       const c = controlled ? this.input.getControls(i as PlayerIndex, splitActive) : IDLE_CONTROLS;
       s.cars[i].preStep(c, dt);
     }
+    for (const a of s.ai) a.car.preStep(frozen ? IDLE_CONTROLS : a.driver.computeControls(dt), dt);
     this.physics.step();
+    for (const a of s.ai) {
+      a.car.postStep(dt);
+      if (a.driver.needsRespawn || a.car.damage.wrecked) this.respawnTraffic(a, s.cars);
+    }
     for (let i = 0; i < s.cars.length; i++) {
       const car = s.cars[i];
       car.postStep(dt);
@@ -243,6 +302,12 @@ export class Game {
       this.chaseCams[i].update(this.tmpPos, this.tmpRot, car.speedMs, dt);
       s.engines[i].position.copy(this.tmpPos);
       s.engines[i].setRpm(car.rpm, car.throttleOut, car.engineRunning);
+    }
+
+    for (const a of s.ai) {
+      a.model.sync(alpha);
+      a.engine.position.copy(a.car.currPos);
+      a.engine.setRpm(a.car.rpm, a.car.throttleOut * 0.4, a.car.engineRunning);
     }
 
     this.audio.update(this.split.activeCameras);

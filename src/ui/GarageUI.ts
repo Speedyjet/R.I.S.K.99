@@ -280,7 +280,7 @@ export class GarageUI {
           <section><h3>Салон</h3>${dealer}<h3>Турниры</h3>${this.renderTournaments()}</section>
           <section><h3>Ключ на капот</h3>${rivals}
             <h3>Тест-драйв</h3>
-            <div class="g-card"><div class="g-sub">Обе машины салона, 100%, без влияния на карьеру. Esc — выход.</div>
+            <div class="g-card"><div class="g-sub">Обе машины салона, 100%, без влияния на карьеру, с гражданским трафиком (по ходу и навстречу). Esc — выход.</div>
               <div class="g-btns"><button data-action="test1">1 игрок</button><button data-action="test2">2 игрока</button></div>
             </div>
           </section>

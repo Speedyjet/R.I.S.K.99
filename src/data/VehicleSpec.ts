@@ -91,6 +91,8 @@ export interface VehicleSpec {
   downforceCoefficient: number;
 
   // Визуал
+  /** Антикрыло (по умолчанию есть; у гражданских машин — нет). */
+  spoiler?: boolean;
   bodyColor: number;
   accentColor: number;
 }
