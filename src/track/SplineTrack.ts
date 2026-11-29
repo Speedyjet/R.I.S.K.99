@@ -10,10 +10,22 @@ const WALL_COLLIDER_HEIGHT = 4; // невидимая стенка выше бл
 const WALL_ROUND = 0.25;
 const WALL_GAP = 0.6; // от края асфальта до борта
 const UP = new THREE.Vector3(0, 1, 0);
-/** Поворот считается тугим (щиты-шевроны, полосатый борт) при радиусе меньше (м). */
-const TIGHT_RADIUS = 70;
-const STRIPE_RED = new THREE.Color(0xc8261c);
-const STRIPE_WHITE = new THREE.Color(0xf0eee8);
+/**
+ * Уровни поворотов для предупреждений (по журналу: на 200+ км/ч и R 75 м уже нужен тормоз):
+ *  2 — тугой (R < 55 м): серьёзный тормоз — красные щиты за 160/120/80/40 м, красно-белый борт;
+ *  1 — средний (R < 110 м): сбросить газ / подтормозить — жёлтые щиты за 100/60 м, жёлто-чёрный борт.
+ */
+const HARD_RADIUS = 55;
+const WARN_RADIUS = 110;
+const SIGN_BACK_M: Record<1 | 2, number[]> = { 1: [100, 60], 2: [160, 120, 80, 40] };
+const STRIPES: Record<1 | 2, [THREE.Color, THREE.Color]> = {
+  1: [new THREE.Color(0xe8b020), new THREE.Color(0x1e1e1e)],
+  2: [new THREE.Color(0xc8261c), new THREE.Color(0xf0eee8)],
+};
+const SIGN_COLORS: Record<1 | 2, { board: number; chevron: number }> = {
+  1: { board: 0xf2c230, chevron: 0x151515 },
+  2: { board: 0xd63a2a, chevron: 0xf4f2ec },
+};
 
 /**
  * Трасса из данных (TrackSpec): осевая — замкнутая Catmull-Rom кривая с рельефом.
@@ -40,6 +52,8 @@ export class SplineTrack implements RaceTrack {
   /** Кривизна в точке: радиус (м) и сторона поворота (+1 вправо, −1 влево). */
   private readonly turnRadius: number[] = [];
   private readonly turnSide: number[] = [];
+  /** Уровень поворота в точке (0 — прямо/пологий, 1 — средний, 2 — тугой), по всему повороту — максимум. */
+  private readonly cornerLevel: (0 | 1 | 2)[] = [];
 
   constructor(world: RAPIER.World, readonly spec: TrackSpec) {
     this.id = spec.id;
@@ -95,16 +109,29 @@ export class SplineTrack implements RaceTrack {
       // знак: поворот направо — касательная поворачивается к «вправо» (−tz, tx)
       this.turnSide.push(Math.sign(-a.z * b.x + a.x * b.z) || 1);
     }
+    // уровень каждой точки, затем каждому повороту (непрерывному участку) — его максимум
+    const raw = this.turnRadius.map((r) => (r < HARD_RADIUS ? 2 : r < WARN_RADIUS ? 1 : 0) as 0 | 1 | 2);
+    this.cornerLevel.push(...raw);
+    const start = raw.findIndex((v) => v === 0); // начинаем обход с прямого участка
+    if (start < 0) return;
+    for (let k = 0; k < n; ) {
+      const i = (start + k) % n;
+      if (raw[i] === 0) { k++; continue; }
+      const zone: number[] = [];
+      while (k < n && raw[(start + k) % n] !== 0) zone.push((start + k++) % n);
+      const level = Math.max(...zone.map((z) => raw[z])) as 1 | 2;
+      for (const z of zone) this.cornerLevel[z] = level;
+    }
   }
 
-  /** Тугой поворот — радиус меньше TIGHT_RADIUS. */
+  /** Точка в повороте с предупреждением (средний или тугой). */
   private isTight(i: number): boolean {
-    return this.turnRadius[i] < TIGHT_RADIUS;
+    return this.cornerLevel[i] > 0;
   }
 
   /**
-   * Предупреждающие щиты-шевроны: на внешней стороне каждого тугого поворота —
-   * за 40–80 м до входа и через весь поворот каждые ~16 м. Стрелка — в сторону поворота.
+   * Щиты-шевроны на внешней стороне поворота: заранее (SIGN_BACK_M — дальше для тугих)
+   * и через весь поворот каждые ~16 м. Стрелка — в сторону поворота, цвет — по уровню.
    */
   private buildCornerSigns(): void {
     const n = this.pts.length;
@@ -114,13 +141,17 @@ export class SplineTrack implements RaceTrack {
     shape.moveTo(-0.5, 0.45); shape.lineTo(-0.1, 0.45); shape.lineTo(0.5, 0); shape.lineTo(-0.1, -0.45); shape.lineTo(-0.5, -0.45); shape.lineTo(0.1, 0);
     shape.closePath();
     const chevGeo = new THREE.ShapeGeometry(shape);
-    const boardMat = new THREE.MeshLambertMaterial({ color: 0xf2c230 });
-    const chevMat = new THREE.MeshBasicMaterial({ color: 0x151515, side: THREE.DoubleSide });
+    const mats = {
+      1: { board: new THREE.MeshLambertMaterial({ color: SIGN_COLORS[1].board }), chev: new THREE.MeshBasicMaterial({ color: SIGN_COLORS[1].chevron, side: THREE.DoubleSide }) },
+      2: { board: new THREE.MeshLambertMaterial({ color: SIGN_COLORS[2].board }), chev: new THREE.MeshBasicMaterial({ color: SIGN_COLORS[2].chevron, side: THREE.DoubleSide }) },
+    } as const;
     const off = this.roadHalfWidth + WALL_GAP + WALL_THICK + 0.2;
     const placed = new Set<number>();
-    const put = (i: number, side: number): void => {
+    const put = (i: number, side: number, level: 1 | 2): void => {
       if (placed.has(i)) return;
       placed.add(i);
+      const boardMat = mats[level].board;
+      const chevMat = mats[level].chev;
       const p = this.pts[i];
       const outer = -side; // внешняя сторона — противоположная повороту
       const pos = p.clone().addScaledVector(this.right[i], outer * off).setY(p.y + 1.9);
@@ -146,11 +177,15 @@ export class SplineTrack implements RaceTrack {
     for (let i = 0; i < n; i++) {
       const prev = (i - 1 + n) % n;
       if (!this.isTight(i) || this.isTight(prev)) continue;
-      // вход в тугой поворот: щиты за 80, 60, 40 м и далее через поворот
+      // вход в поворот: щиты заранее (дальше для тугих) и далее через поворот
+      const level = this.cornerLevel[i] as 1 | 2;
       const side = this.turnSide[(i + 4) % n];
-      for (const back of [20, 15, 10]) put((i - back + n) % n, side);
+      for (const back of SIGN_BACK_M[level]) {
+        const j = (i - Math.round(back / STEP) + n) % n;
+        if (!this.isTight(j)) put(j, side, level); // не ставим на чужой предыдущий поворот
+      }
       for (let j = i, steps = 0; this.isTight(j) && steps < n; j = (j + 1) % n, steps++) {
-        if (steps % 4 === 0) put(j, this.turnSide[j]);
+        if (steps % 4 === 0) put(j, this.turnSide[j], level);
       }
     }
   }
@@ -243,8 +278,9 @@ export class SplineTrack implements RaceTrack {
         m.compose(vy, q, new THREE.Vector3(len + 0.3, WALL_VIS_HEIGHT + 0.6, WALL_THICK));
         inst.setMatrixAt(k, m);
         // внешний борт тугого поворота — красно-белая полоса, видна издалека
-        const outerOfTight = this.isTight(i) && side === -this.turnSide[i];
-        inst.setColorAt(k, outerOfTight ? (i % 2 === 0 ? STRIPE_RED : STRIPE_WHITE) : Math.floor(i / 3) % 2 === 0 ? colA : colB);
+        const level = this.cornerLevel[i];
+        const outer = level > 0 && side === -this.turnSide[i];
+        inst.setColorAt(k, outer ? STRIPES[level as 1 | 2][i % 2] : Math.floor(i / 3) % 2 === 0 ? colA : colB);
         k++;
       }
     }

@@ -128,7 +128,7 @@ export class Car {
     const comX = -spec.wheelBaseRear + wheelbase * spec.weightFrontRatio;
     const colDesc = RAPIER.ColliderDesc.cuboid(hx, hy, hz)
       .setMassProperties(m, { x: comX, y: -spec.centerOfMassDrop, z: 0 }, inertia, { x: 0, y: 0, z: 0, w: 1 })
-      .setFriction(0.2)
+      .setFriction(0.05) // кузова скользят друг по другу, а не сцепляются и не раскручиваются
       .setRestitution(0.1);
     this.chassisCollider = world.createCollider(colDesc.setCollisionGroups(GROUPS_CAR), this.body);
 

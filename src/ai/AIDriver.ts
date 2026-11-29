@@ -35,6 +35,8 @@ export class AIDriver {
   private others: readonly Car[] = [];
   private readonly rel = new THREE.Vector3();
   private reverseTimer = 0;
+  /** Подряд неудачных попыток выбраться — после 3 ставим машину обратно на трассу. */
+  private stuckAttempts = 0;
   private flippedTimer = 0;
   /** true — машина перевернулась или безнадёжно застряла; владелец переставляет её. */
   needsRespawn = false;
@@ -134,14 +136,17 @@ export class AIDriver {
       this.reverseTimer -= dt;
       return { throttle: 0, brake: 1, steer: -steer, handbrake: false };
     }
-    if (throttle > 0.3 && Math.abs(speed) < 0.8) {
+    // «Ползёт» вдоль стены на 2–3 км/ч — тоже застрял (раньше порог 0.8 м/с это пропускал).
+    if (throttle > 0.3 && Math.abs(speed) < 2) {
       this.stuckTimer += dt;
       if (this.stuckTimer > 2.5) {
         this.stuckTimer = 0;
-        this.reverseTimer = 1.5;
+        this.reverseTimer = 2; // 0.4 с из них съедает задержка включения заднего хода
+        if (++this.stuckAttempts >= 3) this.needsRespawn = true;
       }
     } else {
       this.stuckTimer = 0;
+      if (speed > 8) this.stuckAttempts = 0;
     }
     if (speed < -0.5 && this.reverseTimer <= 0) {
       // после разворота назад — сначала остановиться
@@ -162,5 +167,6 @@ export class AIDriver {
     this.flippedTimer = 0;
     this.stuckTimer = 0;
     this.reverseTimer = 0;
+    this.stuckAttempts = 0;
   }
 }
