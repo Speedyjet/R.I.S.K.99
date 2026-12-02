@@ -282,7 +282,7 @@ export class Car {
       ? (Math.abs(c.steer) < Math.abs(this.steerCurrent) || c.steer * this.steerCurrent < 0 ? STEER_RAMP_OUT : STEER_RAMP_IN)
       : analogRate) * dt;
     this.steerCurrent += THREE.MathUtils.clamp(c.steer - this.steerCurrent, -rampRate, rampRate);
-    const steerAngle = STEER_SIGN * (this.steerCurrent * maxAngle + this.damage.steerBias);
+    const steerAngle = STEER_SIGN * THREE.MathUtils.clamp(this.steerCurrent + this.damage.steerBias, -1, 1) * maxAngle;
     ctrl.setWheelSteering(WHEEL_FL, steerAngle);
     ctrl.setWheelSteering(WHEEL_FR, steerAngle);
 
