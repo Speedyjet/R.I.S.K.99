@@ -341,6 +341,12 @@ export class Car {
     this.snapshot();
   }
 
+  /** Скорость тела изменили снаружи (помощь у борта) — не считать это ударом на следующем шаге. */
+  syncVelocity(): void {
+    const lv = this.body.linvel();
+    this.prevVel.set(lv.x, lv.y, lv.z);
+  }
+
   private snapshot(): void {
     this.prevPos.copy(this.currPos);
     this.prevRot.copy(this.currRot);

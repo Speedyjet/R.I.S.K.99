@@ -24,6 +24,8 @@ export interface RaceTrack {
   /** Длина круга по осевой (м). */
   readonly length: number;
   readonly roadHalfWidth: number;
+  /** Расстояние от осевой до внутренней грани бортов (м) — для «скольжения по борту». */
+  readonly wallDistance?: number;
   /** Центр и радиус области трассы — для камеры облёта в меню. */
   readonly center: THREE.Vector3;
   readonly radius: number;

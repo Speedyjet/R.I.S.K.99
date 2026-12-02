@@ -36,7 +36,14 @@ export class DamageModel {
   registerVelocityChange(dvHorizontal: number, dvVertical: number, dt: number): number {
     this.cooldown = Math.max(0, this.cooldown - dt);
     this.lastImpactStrength = 0;
-    const effective = dvHorizontal + dvVertical * 0.3;
+    return this.addImpact(dvHorizontal + dvVertical * 0.3);
+  }
+
+  /**
+   * Удар с заданной «силой» (м/с). Отдельно от registerVelocityChange — для ударов, которые
+   * считаем сами (касание борта гасит скорость «в стену» до того, как её погасит физика).
+   */
+  addImpact(effective: number): number {
     if (effective < this.threshold || this.cooldown > 0 || this.wrecked) return 0;
 
     const dmg = Math.min(this.maxPerImpact, (effective - this.threshold) * this.damagePerMs);

@@ -38,6 +38,7 @@ export class SplineTrack implements RaceTrack {
   readonly group = new THREE.Group();
   readonly spawns: SpawnPoint[] = [];
   readonly roadHalfWidth: number;
+  readonly wallDistance: number;
   readonly center = new THREE.Vector3();
   radius = 0;
   length = 0;
@@ -59,6 +60,7 @@ export class SplineTrack implements RaceTrack {
     this.id = spec.id;
     this.name = spec.name;
     this.roadHalfWidth = spec.roadHalfWidth;
+    this.wallDistance = spec.roadHalfWidth + WALL_GAP;
     this.skyColor = spec.colors.sky;
     this.buildCenterline();
     this.buildRoad(world);

@@ -19,6 +19,7 @@ import type { VehicleSpec } from '../data/VehicleSpec';
 import { AIDriver } from '../ai/AIDriver';
 import { TRAFFIC_VEHICLES } from '../data/traffic';
 import { logger } from '../debug/Logger';
+import { applyWallAssist } from '../physics/WallAssist';
 import { updateSlipstream } from '../physics/Slipstream';
 
 export interface SessionCar {
@@ -357,6 +358,7 @@ export class Game {
     this.physics.step();
     for (const a of s.ai) {
       a.car.postStep(dt);
+      applyWallAssist(a.car, this.track, dt);
       if (a.racerName) {
         // гонщика ставим на колёса там же, где он застрял; разбитый — сход
         if (a.driver.needsRespawn && !a.car.damage.wrecked) a.driver.placeAt(this.track.progressAt(a.car.currPos));
@@ -367,6 +369,7 @@ export class Game {
     for (let i = 0; i < s.cars.length; i++) {
       const car = s.cars[i];
       car.postStep(dt);
+      applyWallAssist(car, this.track, dt);
       if (car.damage.lastImpactStrength > 0) {
         this.input.rumble(i as PlayerIndex, car.damage.lastImpactStrength, 180);
         logger.event('impact', {

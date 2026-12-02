@@ -142,6 +142,11 @@ export class TestTrack implements RaceTrack {
     return ROAD_HALF_WIDTH;
   }
 
+  /** Внутренняя грань бортов на прямых (в углах многоугольника борт дальше — там помощь не включится). */
+  get wallDistance(): number {
+    return ROAD_HALF_WIDTH + 0.3;
+  }
+
   private buildGround(world: RAPIER.World): void {
     const size = { x: 420, z: 260 };
     world.createCollider(
